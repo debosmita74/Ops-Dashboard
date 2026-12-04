@@ -9,15 +9,30 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
-  <script src="js/app.js" defer></script>
 </head>
 <body>
   <div id="backdrop" data-action="sidebar" data-mode="close"></div>
 
+  <header class="site-header">
+    <div class="header-inner">
+        <img class="logo" src="assets/logo.png" alt="interviewSurge">
+    <div class="me">
+      <div class="av"><span data-icon="user" class="icon-slot"></span></div>
+      <div id="logged-in-identity" title="Current demo session; unchanged by Viewing As">
+        <span class="me-name">Logged in as</span><strong id="logged-in-name"></strong>
+      </div>
+      <div class="me-text">
+        <div class="me-name">Viewing as</div>
+        <select id="role-select" aria-label="Viewing as Ops member"></select>
+      </div>
+      <button id="demo-login-switch" class="sbtn" type="button" data-action="open-demo-login" aria-label="Switch demo login" title="Switch demo login"><span data-icon="out" class="icon-slot"></span></button>
+    </div>
+    </div>
+  </header>
+
   <aside id="sidebar" aria-label="Primary">
     <div class="sidebar-main">
       <div class="brand">
-        <img class="logo" src="assets/logo.png" alt="interviewSurge">
         <span class="brand-actions">
           <button class="sbtn" id="pin-button" type="button" data-action="sidebar" data-mode="pin"
                   title="Pin sidebar" aria-label="Pin sidebar">
@@ -34,25 +49,36 @@
 
       <nav>
         <a href="#overview" id="nav-overview">
-          <span class="lk"><span data-icon="grid" class="icon-slot"></span>Overview</span>
+          <span class="lk"><span data-icon="home" class="icon-slot"></span>Overview</span>
         </a>
         <a href="#queues" id="nav-queues">
           <span class="lk"><span data-icon="users" class="icon-slot"></span>Client Queues</span>
           <span class="ct" id="nav-pending-count">0</span>
+        </a>
+        <a href="#bank" id="nav-bank">
+          <span class="lk"><span data-icon="book" class="icon-slot"></span>Question Bank</span>
+        </a>
+        <a href="#notifications" id="nav-notifications">
+          <span class="lk"><span data-icon="bell" class="icon-slot"></span>Notifications</span>
+          <span class="ct" id="nav-notif-count">0</span>
+        </a>
+        <a href="#reports" id="nav-reports">
+          <span class="lk"><span data-icon="chart" class="icon-slot"></span>Analytics</span>
+        </a>
+        <a href="#guide" id="nav-guide">
+          <span class="lk"><span data-icon="help" class="icon-slot"></span>Help &amp; SOPs</span>
+        </a>
+        <a href="#settings" id="nav-settings">
+          <span class="lk"><span data-icon="sliders" class="icon-slot"></span>Profile &amp; Settings</span>
+        </a>
+        <a href="#access" id="nav-access" hidden>
+          <span class="lk"><span data-icon="shield" class="icon-slot"></span>Access Management</span>
         </a>
       </nav>
 
       <div id="client-panel"></div>
     </div>
 
-    <div class="me">
-      <div class="av"><span data-icon="user" class="icon-slot"></span></div>
-      <div class="me-text">
-        <div class="me-name">Operations</div>
-        <div class="me-role">Dispatcher</div>
-      </div>
-      <span class="sbtn" title="Log out"><span data-icon="out" class="icon-slot"></span></span>
-    </div>
   </aside>
 
   <div class="shell" id="shell">
@@ -60,5 +86,88 @@
   </div>
 
   <div id="toasts" aria-live="polite"></div>
+  <input id="tracker-evidence-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif" multiple hidden aria-label="Attach evidence files">
+  <dialog id="job-feedback-dialog" aria-labelledby="job-feedback-title" aria-describedby="job-feedback-description">
+    <div class="job-feedback-body">
+      <div class="job-feedback-heading">
+        <h2 id="job-feedback-title">Client feedback</h2>
+        <button type="button" class="job-feedback-close" data-action="close-job-feedback" aria-label="Close feedback"><span data-icon="close" class="icon-slot"></span></button>
+      </div>
+      <p id="job-feedback-context" class="job-feedback-context"></p>
+      <p id="job-feedback-description" class="job-feedback-description">Feedback received from the client for this specific job.</p>
+      <div id="job-feedback-received"></div>
+      <p class="job-feedback-demo-note">Demo dashboard — live client feedback requires a database connection.</p>
+      <div class="job-feedback-actions">
+        <button class="btn p" type="button" data-action="close-job-feedback">Close</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="custom-cv-dialog" aria-labelledby="custom-cv-title" aria-describedby="custom-cv-message">
+    <div class="cv-library-body">
+      <div class="cv-library-heading">
+        <h2 id="custom-cv-title">Custom CVs</h2>
+        <button type="button" class="job-feedback-close" data-action="close-custom-cvs" aria-label="Close CV library"><span data-icon="close" class="icon-slot"></span></button>
+      </div>
+      <p id="custom-cv-context" class="cv-library-context"></p>
+      <p id="custom-cv-message" class="cv-library-message" aria-live="polite"></p>
+      <div id="custom-cv-list"></div>
+      <p class="cv-library-note">Demo library: the downloaded PDFs contain job and client metadata only, not actual résumé content. Connect the CV database to load the real customised CVs.</p>
+      <div class="cv-library-footer"><button class="btn p" type="button" data-action="close-custom-cvs">Close</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="recruiter-email-dialog" aria-labelledby="recruiter-email-title" aria-describedby="recruiter-email-description">
+    <div class="recruiter-email-content">
+      <div class="recruiter-email-heading">
+        <h2 id="recruiter-email-title">Email to recruiter</h2>
+        <button class="recruiter-email-close" type="button" data-action="close-recruiter-email" aria-label="Close email preview"><span data-icon="close" class="icon-slot"></span></button>
+      </div>
+      <p class="recruiter-email-description" id="recruiter-email-description">This shows the recruiter's email address.</p>
+      <p class="recruiter-email-recipient">To: <strong id="recruiter-email-to"></strong></p>
+      <input id="recruiter-email-subject" class="recruiter-email-subject" type="text" aria-label="Email subject" placeholder="Subject" autocomplete="off">
+      <textarea id="recruiter-email-body" class="recruiter-email-message" aria-label="Email message" placeholder="Write your message"></textarea>
+      <div class="recruiter-email-attachment" aria-label="Email attachment">
+        <div class="recruiter-email-attachment-main">
+          <span data-icon="file" class="icon-slot"></span>
+          <div><strong id="recruiter-email-filename"></strong><small id="recruiter-email-attachment-info">Attached to email draft · PDF</small></div>
+        </div>
+        <a class="btn recruiter-email-download" id="recruiter-email-download" data-doc-link download>Download CV (PDF)</a>
+      </div>
+      <a class="btn recruiter-email-draft-link" id="recruiter-email-draft" data-doc-link download><span data-icon="download" class="icon-slot"></span>Download email with attached CV (.eml)</a>
+      <div class="recruiter-email-actions">
+        <button class="btn p" type="button" disabled title="Review and send the attached draft in Gmail">Send</button>
+        <button id="recruiter-email-gmail" class="btn p" type="button" data-action="open-attached-gmail">Open in Gmail</button>
+        <button class="btn" type="button" data-action="copy-recruiter-email"><span data-icon="clipboard" class="icon-slot"></span>Copy email</button>
+      </div>
+      <p class="recruiter-email-notice" id="recruiter-gmail-connection-note">Connect Gmail to open the email with the CV already attached. No message will be sent automatically.</p>
+      <div id="recruiter-gmail-connection" class="recruiter-gmail-connection" hidden>
+        <strong>Connect Gmail</strong>
+        <p class="recruiter-email-note">Use your organization's Google OAuth web client ID with the Gmail API enabled and this page's origin authorized. Only the draft will be created; you review and send it yourself in Gmail.</p>
+        <label for="recruiter-gmail-client-id">Google OAuth client ID</label>
+        <input id="recruiter-gmail-client-id" type="text" autocomplete="off" spellcheck="false" placeholder="Your client ID ending in .apps.googleusercontent.com">
+        <button id="recruiter-gmail-authorize" type="button" class="btn p" data-action="authorize-gmail" disabled>Connect Gmail</button>
+        <p class="recruiter-email-note" id="recruiter-gmail-setup-status" role="status"></p>
+      </div>
+      <a class="btn recruiter-gmail-drafts-link" id="recruiter-gmail-drafts-link" href="https://mail.google.com/mail/#drafts" target="_blank" rel="noopener noreferrer" data-doc-link hidden>View Gmail drafts</a>
+      <p class="recruiter-email-note">Open in Gmail creates a draft with the PDF attached. The .eml download is an offline alternative.</p>
+      <p class="recruiter-email-note" id="recruiter-email-demo-note">Demo only: the recruiter address is a placeholder and the PDF is a sample, not a real résumé.</p>
+      <p class="recruiter-email-status" id="recruiter-email-status" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="demo-login-dialog" aria-labelledby="demo-login-title">
+    <div class="demo-login-body">
+      <h2 class="ct2" id="demo-login-title">Switch demo login</h2>
+      <p>Test a different logged-in Ops user. This changes the simulated session only; it is not a real account sign-in. Viewing As is a separate dashboard filter.</p>
+      <p>Existing job claims retain their original claimant.</p>
+      <label for="demo-login-select">Logged-in user</label>
+      <select id="demo-login-select"></select>
+      <div class="demo-login-actions">
+        <button class="btn" type="button" data-action="close-demo-login">Cancel</button>
+        <button class="btn p" type="button" data-action="switch-demo-login">Switch demo login</button>
+      </div>
+    </div>
+  </dialog>
+<script src="js/app.js"></script>
 </body>
 </html>
