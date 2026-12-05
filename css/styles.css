@@ -977,6 +977,15 @@ main { min-width: 0; max-width: 1440px; padding: 28px var(--page-gutter) 48px; g
 .tb input[type=file] { min-width: 0; max-width: 100%; height: auto; }
 .dl { font-size: 11px; line-height: 16px; }
 .dl select { min-width: 124px; }
+/* Additional Job Tracker filters use the same controls as the existing toolbar. */
+.tracker-extra-filters { padding-top: 0; align-items: flex-end; }
+.tracker-extra-filters .dl { min-width: 0; flex: 0 1 auto; }
+.tracker-extra-filters select { min-width: 132px; max-width: 100%; }
+.tracker-extra-filters #company-filter, .tracker-extra-filters #application-type-filter { min-width: 166px; }
+.tracker-extra-filters input.tracker-minimum { flex: none; width: 140px; min-width: 0; max-width: 100%; }
+.tracker-extra-filters input.tracker-minimum[aria-invalid="true"] { border-color: var(--bad); }
+@media (max-width: 540px) { .tracker-extra-filters input.tracker-minimum { width: 100%; } }
+@media (max-width: 540px) { .tracker-extra-filters .dl { flex: 1 1 132px; } .tracker-extra-filters select, .tracker-extra-filters #company-filter, .tracker-extra-filters #application-type-filter { min-width: 0; width: 100%; } }
 .tb .spacer { min-width: 0; flex: 1; }
 .tw { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-color: #b3b3b3 #f6f6f6; scrollbar-width: thin; }
 .tw::-webkit-scrollbar { height: 8px; }
@@ -1189,6 +1198,8 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 .job-feedback-flag:hover { background: var(--row-hover); color: var(--ink); }
 .job-feedback-flag.has-feedback { color: var(--warn); }
 .job-feedback-flag.has-feedback .ic .flag-cloth { fill: currentColor; }
+.job-feedback-flag.has-ops-feedback { color: var(--ink); }
+.job-feedback-flag.has-ops-feedback .ic .flag-cloth { fill: currentColor; }
 #job-feedback-dialog { width: min(430px, calc(100% - 28px)); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--card); color: var(--text); box-shadow: 0 12px 36px rgba(0,0,0,.14); }
 #job-feedback-dialog::backdrop { background: rgba(0,0,0,.38); }
 .job-feedback-body { padding: 20px; margin: 0; }
@@ -1213,6 +1224,13 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 .job-feedback-empty .ic { display: block; margin: 0 auto 8px; width: 20px; height: 20px; }
 .job-feedback-empty strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
 .job-feedback-demo-note { margin: 12px 0 0; color: var(--mute); font-size: 10px; line-height: 15px; }
+.job-feedback-compose { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.job-feedback-compose label { display: block; color: var(--ink); font-weight: 600; font-size: 12px; line-height: 18px; margin-bottom: 6px; }
+#job-feedback-text { display: block; width: 100%; min-height: 100px; padding: 9px 10px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; font-size: 12px; line-height: 18px; }
+#job-feedback-text:focus { outline: 2px solid var(--mute); outline-offset: 1px; }
+.job-feedback-compose-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 5px; color: var(--mute); font-size: 10px; line-height: 15px; }
+#job-feedback-save-status { color: var(--ok); }
+#job-feedback-saved:not(:empty) { margin-top: 14px; }
 
 
 /* Custom CV library: scoped to the per-persona count and its document chooser. */
@@ -1364,13 +1382,17 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 #logged-in-identity .me-name { white-space:nowrap; }
 #demo-login-switch { border:0; background:transparent; cursor:pointer; flex-shrink:0; }
 #demo-login-switch:hover { background:var(--row); }
-#demo-login-dialog { width:min(410px, calc(100% - 28px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--line); border-radius:13px; background:var(--card); color:var(--text); box-shadow:0 12px 36px rgba(0,0,0,.14); }
-#demo-login-dialog::backdrop { background:rgba(0,0,0,.38); }
+#demo-login-dialog, #original-post-dialog { width:min(410px, calc(100% - 28px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--line); border-radius:13px; background:var(--card); color:var(--text); box-shadow:0 12px 36px rgba(0,0,0,.14); }
+#demo-login-dialog::backdrop, #original-post-dialog::backdrop { background:rgba(0,0,0,.38); }
 .demo-login-body { padding:20px; }
 .demo-login-body .ct2 { margin:0 0 8px; }
 .demo-login-body p { margin:6px 0 12px; font-size:12px; line-height:18px; color:var(--mute); }
 .demo-login-body label { display:block; margin:12px 0 5px; font-size:11px; color:var(--mute); }
-#demo-login-select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
+#demo-login-select, #original-post-url { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
 .demo-login-actions { display:flex; justify-content:flex-end; gap:7px; margin-top:16px; }
+#recruiter-original-post-missing { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:6px 0; font-size:11px; color:var(--mute); }
+#recruiter-original-post-missing[hidden] { display:none; }
+#original-post-error { color:var(--bad); margin:6px 0 0; }
+#original-post-url[aria-invalid="true"] { border-color:var(--bad); }
 @media(max-width:540px) { #logged-in-identity { min-width:0; padding-right:6px; } #logged-in-name { font-size:11px; } .me .av { display:none; } .me-text { min-width:70px; } }
 

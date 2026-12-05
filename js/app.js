@@ -2,8 +2,9 @@
 /**
  * InterviewSurge Ops Control Center
  *
- * Demo dashboard with two views (Overview, Client Queues). All data is
- * generated locally by `seedApplications()`; demo login is not a real authentication provider. Optional Gmail drafts require explicit authorization.
+ * Prototype dashboard with isolated demo approvals and a read-only live approval feed.
+ * Login, Ops progress, profiles, CVs and draft tools remain the existing local prototype.
+ * Optional Gmail drafts require explicit authorization.
  *
  * Sections
  *   1. Constants & static data
@@ -25,7 +26,6 @@
   const PAGE_SIZE = 7;
   const DESKTOP_MIN_WIDTH = 900;
   const TOAST_DURATION_MS = 2800;
-  const RECENT_DAY_THRESHOLD = 22; // "Last 3 days" = day index >= 22
 
   const CLIENTS = [
     { id: 'sk', name: 'Saranya Krishnan', roles: ['Sales Operations Manager', 'Revenue Operations Director'], failed: 2, applied: 1, submitting: 0, pending: 11 },
@@ -35,14 +35,22 @@
     { id: 'sa', name: 'Sophia Al-Jamil', roles: ['AI/ML Research Scientist', 'Platform/DevOps Engineer'], failed: 0, applied: 0, submitting: 0, pending: 4 },
   ];
 
+  const APPLICATION_TYPE_OPTIONS = [['easy_apply', 'LinkedIn Easy Apply'], ['company_website', 'Company website'], ['not_specified', 'Not specified']];
+
+  // Original sample catalog, used only in the explicitly configured demo mode.
   const COMPANIES = ['Stripe', 'Salesforce', 'Snowflake', 'Datadog', 'GitLab', 'ServiceNow', 'Box', 'Google', 'Amazon', 'Meta', 'Microsoft', 'Deloitte', 'PwC', 'EY', 'KPMG', 'Netflix', 'Apple', 'NVIDIA', 'Atlassian', 'Shopify'];
   const LOCATIONS = ['San Francisco, CA (HQ)', 'Chicago, IL', 'Bozeman, MT', 'New York, NY', 'Austin, TX', 'Seattle, WA', 'Redwood City, CA'];
   const TAGS = ['', 'Cross-functional Role', 'Enterprise Customers', 'Scale-up Team', 'High-ownership Seat', 'Remote-friendly Culture'];
   const WORK_MODES = ['Remote', 'Hybrid', 'Remote', 'Hybrid', 'Remote'];
+  // Application method is not available from a connected job database in this standalone mock.
+  // Stable illustrative values make the UI filter testable; unknown values stay Not specified.
+  const DEMO_APPLICATION_TYPES = ['company_website', 'easy_apply', 'not_specified'];
   // Illustrative values for the standalone mockup, not live job compensation or verified contacts.
   const DEMO_SALARY_RANGES = [[151000, 330000], [163000, 338000], [175000, 219000], [142000, 228000], [null, null], [192000, 285000]];
   const TITLE_TEMPLATES = ['{role}', 'Senior {role}', '{role} - GTM', 'Lead {role}', 'Principal {role}', '{role} - Pipeline Ops'];
-  const DECISIONS = ['ACCEPTED', 'IN QUEUE', 'ACCEPTED', 'DECLINED', 'IN QUEUE', 'ACCEPTED', 'IN QUEUE'];
+
+  const SOURCES = ['Daily tracker', 'Social tracker', 'Browser extension', 'Daily tracker'];
+  const SEED_STATE = { pending: 'unclaimed', submitting: 'in_progress', applied: 'submitted', failed: 'link_issue' };
 
   const ASSIGNEES = { sk: 'Alex', mc: 'Michael', er: 'Alex', dk: 'Jordan', sa: 'Alex' };
   const CLIENT_SUBTITLES = {
@@ -55,8 +63,6 @@
 
   const OPS = { sunny: 'Sunny', nivedita: 'Nivedita', rashmita: 'Rashmita' };
   const CLIENT_META = { sk: [1999, 'signed'], mc: [499, 'signed'], er: [199, 'signed'], dk: [499, 'pending'], sa: [1999, 'signed'] }; // [plan $, consent]
-  const SOURCES = ['Daily tracker', 'Social tracker', 'Browser extension', 'Daily tracker'];
-  const SEED_STATE = { pending: 'unclaimed', submitting: 'in_progress', applied: 'submitted', failed: 'link_issue' };
   const ATTENTION = ['waiting_client', 'tech_issue', 'link_issue', 'otp_pending', 'other'];
   // State machine: unclaimed -> in_progress -> intermediate states -> submitted | closed (end states, locked)
   const STATE_META = {
@@ -66,7 +72,14 @@
   };
   const FINAL = ['submitted', 'closed'];
   const NEEDS_EVIDENCE = ['tech_issue', 'link_issue', 'other', 'closed'];
-  const STATE_FILTER_OPTIONS = [['all', 'Status: All'], ['unclaimed', 'Status: Unclaimed'], ['in_progress', 'Status: In progress'], ['attention', 'Status: Needs attention'], ['submitted', 'Status: Applied'], ['closed', 'Status: Closed']];
+  // The Progress filter uses the very same canonical values and labels as the Tracker cell.
+  function progressFilterOptions() {
+    return [['all', 'Progress: All'],
+      ...Object.entries(STATE_META).map(([key, meta]) => [key, `Progress: ${escapeHtml(meta[0])}`]),
+      ['attention', 'Progress: Needs attention (all issues)']];
+  }
+  const matchesProgressFilter = (app, progress) => progress === 'all' ||
+    (progress === 'attention' ? ATTENTION.includes(app.status) : app.status === progress);
   const SCREENSHOT_Q = [
     "Willing to relocate?",
     "Willing to work on-site the required days/week?",
@@ -115,7 +128,6 @@
   const EXISTING_SCREENING_Q = ['Are you 18 years or older?', 'How did you hear about us?', 'Do you hold an active security clearance?'];
   const PENDING_ANSWER = 'Pending client answer';
   const ONBOARDED = { sk: 'Sep 12', mc: 'Sep 30', er: 'Oct 8', dk: 'Oct 21', sa: 'Nov 2' };
-  const KEYWORDS = ['Salesforce', 'Forecasting', 'Pipeline', 'SQL', 'Stakeholder mgmt', 'OKRs', 'Python', 'Roadmapping'];
   const BASE_QA = [['Authorized to work in the US?', 'Yes'], ['Require visa sponsorship?', 'No'], ['Earliest start date', '2 weeks after offer'], ['Phone number (with country code)', '+1 (415) 555-0142'], ['Current location', 'San Francisco, CA'], ['Willing to relocate?', 'Yes'], ['Previous employer address', '1 Market St, San Francisco, CA']];
 
   const ICON_PATHS = {
@@ -164,6 +176,12 @@
     personaIndex: 0,
     date: 'all', // 'all' | 'recent' | 'YYYY-MM-DD'
     progress: 'all',
+    matchStrength: 'all',
+    recruiter: 'all',
+    company: 'all',
+    applicationType: 'all',
+    minBaseScore: '',
+    minSalaryK: '',
     section: 'tracker', // 'tracker' | 'profile' | 'account' | 'info' | 'feedback'
     sort: 'new',
     page: 1,
@@ -173,8 +191,14 @@
 
   // Standalone demo identity adapter. In production, resolve the actor on the
   // server from the authenticated session (never from a viewing-as field).
+  const DEMO_APPROVAL_MODE = document.querySelector('meta[name="interviewsurge-client-approvals-mode"]')?.content?.trim() === 'demo'
+    && !document.querySelector('meta[name="interviewsurge-client-approvals-endpoint"]')?.content?.trim();
   const DEMO_SESSION_KEY = 'interviewSurge.ops.demoSession.v1';
-  const DEMO_CLAIMS_KEY = 'interviewSurge.ops.demoClaims.v1';
+  // Keep test records separate from any actual approval feed records.
+  const DEMO_CLAIMS_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.demoClaims.v1' : 'interviewSurge.ops.clientFeedClaims.v1';
+  const DEMO_JOB_FEEDBACK_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.jobFeedback.v1' : 'interviewSurge.ops.clientFeedJobFeedback.v1';
+  const DEMO_ORIGINAL_POST_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.originalPostLinks.v1' : 'interviewSurge.ops.clientFeedOriginalPostLinks.v1';
+  const JOB_FEEDBACK_MAX = 2000;
   const userDirectory = Object.freeze(Object.fromEntries([...Object.entries(OPS), ['admin', 'Admin']]
     .map(([id, name]) => [id, Object.freeze({ id, name, role: id === 'admin' ? 'admin' : 'ops' })])));
   const knownUser = id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(userDirectory, id);
@@ -192,6 +216,7 @@
 
   const state = {
     applications: [],
+    approvalSync: { status: 'disconnected', lastSuccess: 0 },
     view: 'overview',
     filters: createFilters(),
     sidebarPinned: window.innerWidth >= DESKTOP_MIN_WIDTH,
@@ -203,6 +228,7 @@
     qa: {},
     feedback: [], // existing agent-to-client questions/issues and their replies
     clientJobFeedback: [], // incoming, job-specific client messages
+    opsJobFeedback: [], // manually saved job-specific feedback from logged-in Ops users
     bankClient: '',
     cover: {},
     qaSearch: '',
@@ -219,10 +245,28 @@
   const $ = (id) => document.getElementById(id);
   const pad2 = (n) => String(n).padStart(2, '0');
 
+  // Live records and demonstration records are held separately. Neither Ops
+  // progress nor claim ownership, notes or tab handoffs can grant approval.
+  const clientApprovals = new Map();
+  const demoApprovals = new Map();
+  const APPROVAL_POLL_MS = 15000;
+  const APPROVAL_MAX_AGE_MS = 30000;
+  function currentClientApproval(app) {
+    if (!app) return null;
+    if (DEMO_APPROVAL_MODE && state.approvalSync.status === 'demo') {
+      const entry = demoApprovals.get(app.id);
+      return entry?.app === app ? entry.decision : null;
+    }
+    if (DEMO_APPROVAL_MODE || state.approvalSync.status !== 'ready' ||
+        Date.now() - state.approvalSync.lastSuccess > APPROVAL_MAX_AGE_MS) return null;
+    const entry = clientApprovals.get(app.id);
+    return entry?.app === app ? entry.decision : null;
+  }
+  const isClientApproved = app => currentClientApproval(app)?.status === 'APPROVED';
   const visibleClients = () => CLIENTS.filter((c) => state.viewingAs === 'admin' || state.assign[c.id].includes(state.viewingAs));
   const visibleApps = () => {
     const ids = new Set(visibleClients().map((c) => c.id));
-    return state.applications.filter((a) => a.decision === 'ACCEPTED' && ids.has(a.clientId));
+    return state.applications.filter((a) => isClientApproved(a) && ids.has(a.clientId));
   };
   const roleName = () => authenticatedUser().name;
   const log = (app, msg) => state.audit.unshift({
@@ -257,9 +301,9 @@
   const escapeHtml = (value) =>
     String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
-  /** Day indexes above 31 roll into November, otherwise they are October. */
-  const dayToIso = (day) => (day > 31 ? `2026-11-${pad2(day - 31)}` : `2026-10-${pad2(day)}`);
-  const dayToLabel = (day) => (day > 31 ? `Nov ${day - 31}` : `Oct ${day}`);
+  /** Day index 1 = October 1, 2026; supports later pipeline dates. */
+  const dayToIso = day => new Date(Date.UTC(2026, 9, day)).toISOString().slice(0, 10);
+  const dayToLabel = day => new Date(Date.UTC(2026, 9, day)).toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'});
 
   const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
@@ -315,7 +359,7 @@
     for (const entry of saved) {
       if (!entry || !entry.claim || !knownUser(entry.claim.claimed_by)) continue;
       const app = findApplication(entry.jobId);
-      if (!app || app.decision !== 'ACCEPTED' || app.status !== 'unclaimed' ||
+      if (!app || !isClientApproved(app) || app.status !== 'unclaimed' ||
           app.clientId !== entry.clientId || app.company !== entry.company || app.title !== entry.title) continue;
       const user = userDirectory[entry.claim.claimed_by];
       const time = Number(entry.claim.claimed_at);
@@ -404,7 +448,7 @@
   }
 
   /** Adds the fields shown in the queue table to a freshly seeded application. */
-  function enrich(app) {
+  function enrichDemoJob(app) {
     const k = app.id;
     app.day = 24 - ((k * 7) % 12);
     app.title = TITLE_TEMPLATES[k % 6].replace('{role}', app.role);
@@ -412,12 +456,16 @@
     app.workMode = WORK_MODES[k % 5];
     app.tag = TAGS[(k * 3) % 6];
     app.source = SOURCES[k % 4];
+    app.applicationType = DEMO_APPLICATION_TYPES[k % DEMO_APPLICATION_TYPES.length];
     // A single nullable contact field drives both availability and outreach.
     // Reserved .example addresses are non-deliverable placeholders in this demo.
     app.recruiterEmail = k % 7 !== 6 ? `jlee@${app.company.toLowerCase().replace(/\W/g, '')}.example` : null;
     [app.minSalary, app.maxSalary] = DEMO_SALARY_RANGES[k % DEMO_SALARY_RANGES.length];
-    // Only jobs the client unlocked AND approved are ever shown to ops.
-    app.decision = app.status === 'unclaimed' && k % 5 === 4 ? 'IN QUEUE' : 'ACCEPTED';
+    // Sample score and description, never client decision data.
+    app.baseCvScore = app.match - 18;
+    app.demoFixture = true;
+    app.description = app.company + ' is hiring a ' + app.title + ' (' + app.location + ', ' + app.workMode + '). ' +
+      (app.tag ? 'Focus: ' + app.tag + '. ' : '') + 'Demo job; the full posting is not connected.';
     app.evidence = [];
     if (app.status !== 'unclaimed') {
       const seedOwner = userDirectory[state.assign[app.clientId][0]];
@@ -428,7 +476,7 @@
     return app;
   }
 
-  function seedApplications() {
+  function seedDemoApplications() {
     const applications = [];
     let id = 0;
 
@@ -436,7 +484,7 @@
       ['failed', 'applied', 'submitting', 'pending'].forEach((status) => {
         for (let i = 0; i < client[status]; i += 1) {
           const k = id++;
-          applications.push(enrich({
+          applications.push(enrichDemoJob({
             id: k,
             clientId: client.id,
             company: COMPANIES[(k * 3 + client.id.charCodeAt(0)) % COMPANIES.length],
@@ -449,42 +497,316 @@
       });
     });
 
-    return applications;
+    // The previously inspected external posting is included only for demo workflow testing.
+    applications.push({
+      id: 73897, clientId: 'sk', role: 'Sales Operations Manager',
+      company: 'RECEX', title: 'AGM/DGM Sales – Operations',
+      day: 66, location: 'Kolkata, India', workMode: 'Not specified',
+      tag: 'Live posting · Demo workflow', source: 'CVViZ',
+      applicationType: 'company_website', recruiterEmail: null,
+      minSalary: null, maxSalary: null, match: null,
+      status: 'unclaimed', evidence: [], appliedToday: false, demoFixture: true, baseCvScore: null,
+      realPostingDemo: true,
+      originalPostUrl: 'https://jobs.cvviz.com/recex/job_73897_AGM_DGM_Sales_?Operations_at_RECEX?utm_source=Linkedin',
+      experience: '10–15 years', employmentType: 'Full-time',
+      qualification: 'MBA; 10–15 years in residential real-estate sales',
+      postingVerifiedOn: 'Dec 5, 2026',
+      description: 'RECEX is recruiting for a senior sales operations position in Kolkata, focused on residential real estate.\n\nLocation: Kolkata, India\nEmployment: Full-time\nExperience: 10–15 years\n\nWhat the role involves\n• Develop sales plans and lead teams toward targets.\n• Review sales performance, market trends and reporting.\n• Manage client relationships, negotiations and sales processes.\n• Support training, promotional planning and compliance.\n\nRequirements\nMBA and 10–15 years of residential real-estate sales experience. Leadership, CRM, sales analytics, planning and communication skills are important.\n\nSalary, work arrangement and recruiter contact were not listed. Posting inspected Dec 5, 2026. This posting is included for demo workflow testing only.',
+    });
+    // Restore the same formerly visible sample rows; the RECEX row is shown too.
+    // The excluded mock pending rows never appear in this demo queue.
+    return applications.filter(app => app.id === 73897 || !(app.status === 'unclaimed' && app.id % 5 === 4));
+  }
+
+  function installDemoApprovalSnapshot() {
+    if (!DEMO_APPROVAL_MODE || state.approvalSync.status === 'demo') return false;
+    clientApprovals.clear();
+    demoApprovals.clear();
+    state.applications = seedDemoApplications();
+    for (const app of state.applications) {
+      demoApprovals.set(app.id, { app, decision: Object.freeze({
+        status: 'APPROVED', source: 'demo_fixture', jobId: app.id, clientId: app.clientId, decidedAt: null
+      }) });
+    }
+    state.approvalSync = { status: 'demo', lastSuccess: 0 };
+    restoreDemoClaims();
+    hydrateOriginalPostLinks();
+    restoreOpsJobFeedback();
+    const sampleApp = state.applications.find(a => a.clientId === 'sk' && a.status === 'link_issue');
+    if (sampleApp) state.clientJobFeedback = [{
+      clientId: sampleApp.clientId, appId: sampleApp.id,
+      text: 'The application link is not opening for me. Please check the original posting before proceeding.',
+      receivedAt: dayToLabel(sampleApp.day) + ', 10:30 AM', demo: true
+    }];
+    return true;
+  }
+
+  /* Client approval feed contract (read-only, same origin).
+   *
+   * In live mode, set the meta endpoint in <head> to an authenticated backend route which reads
+   * the actual Client Dashboard's persisted approval records. The server must use
+   * its authenticated Ops session for access control, map canonical job/client IDs
+   * to these existing numeric job IDs and client/persona IDs, and return a COMPLETE
+   * current snapshot (not a page, not an append-only event stream).
+   *
+   * GET -> JSON { jobs: [...] }
+   * Each job: { id: <stable numeric Ops row id>, clientId, role, company, title,
+   *   delegatedAt: <ISO date/time>, clientDecision: {
+   *     jobId: <same id>, clientId: <same id>, actorType: "client",
+   *     actorId: <same mapped client ID>, source: "client_dashboard",
+   *     status: <actual latest decision enum; APPROVED is the only accepted value>,
+   *     decidedAt: <ISO date/time>
+   *   }, location?, workMode?, tag?, source?, originalPostUrl?, applicationType?,
+   *   recruiterEmail?, minSalary?, maxSalary?, baseCvScore?, match?,
+   *   description?, status?, claimedBy?, claimedAt?, doneAt? }
+   *
+   * The server (not the Ops browser) must establish the decision's provenance,
+   * resolve the latest persisted record and enforce client/job ownership.
+   * Omitted jobs, non-APPROVED statuses, uncertain/duplicate records, failed
+   * requests and stale snapshots are excluded. There is NO approval write API.
+   * In production, the backend must also verify approval transactionally for
+   * every Ops mutation; the existing prototype Ops actions are local-only.
+   */
+  let approvalRequest = null;
+  let approvalFingerprint = '';
+  const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(value) && value.length <= 64 && Number.isFinite(Date.parse(value));
+  const safeString = (value, fallback = '', max = 500) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : fallback;
+  const finiteScore = value => Number.isFinite(value) && value >= 0 && value <= 100 ? value : null;
+  const validPositive = value => Number.isFinite(value) && value >= 0 ? value : null;
+
+  function approvalEndpoint() {
+    const configured = document.querySelector('meta[name="interviewsurge-client-approvals-endpoint"]')?.content?.trim();
+    if (!configured || !['https:', 'http:'].includes(location.protocol)) return '';
+    try {
+      const url = new URL(configured, location.href);
+      return url.origin === location.origin && !url.username && !url.password ? url.href : '';
+    } catch (_) { return ''; }
+  }
+
+  function normalizeApprovedJob(raw) {
+    if (!raw || typeof raw !== 'object' || !Number.isSafeInteger(raw.id) || raw.id < 0) return null;
+    const client = findClient(raw.clientId);
+    const d = raw.clientDecision;
+    if (!client || !client.roles.includes(raw.role) || !d || d.status !== 'APPROVED' ||
+        d.source !== 'client_dashboard' || d.actorType !== 'client' ||
+        d.actorId !== raw.clientId || d.clientId !== raw.clientId || d.jobId !== raw.id ||
+        !validDate(d.decidedAt) || !validDate(raw.delegatedAt)) return null;
+    const company = safeString(raw.company), title = safeString(raw.title);
+    if (!company || !title) return null;
+    const day = Math.floor((Date.parse(new Date(raw.delegatedAt).toISOString().slice(0,10)) - Date.UTC(2026,9,1)) / 86400000) + 1;
+    const app = {
+      id: raw.id, clientId: client.id, role: raw.role, company, title, day,
+      location: safeString(raw.location, 'Not specified'), workMode: safeString(raw.workMode, 'Not specified'),
+      tag: safeString(raw.tag), source: safeString(raw.source, 'Not specified'),
+      applicationType: APPLICATION_TYPE_OPTIONS.some(([key]) => key === raw.applicationType) ? raw.applicationType : 'not_specified',
+      recruiterEmail: safeString(raw.recruiterEmail) || null,
+      minSalary: validPositive(raw.minSalary), maxSalary: validPositive(raw.maxSalary),
+      match: finiteScore(raw.match), baseCvScore: finiteScore(raw.baseCvScore),
+      originalPostUrl: validOriginalPostUrl(raw.originalPostUrl),
+      description: safeString(raw.description, '', 40000),
+      status: 'unclaimed', evidence: [], appliedToday: false,
+    };
+    if (knownUser(raw.claimedBy) && validDate(raw.claimedAt) &&
+        Object.prototype.hasOwnProperty.call(STATE_META, raw.status) && raw.status !== 'unclaimed') {
+      setClaimRecord(app, userDirectory[raw.claimedBy], Date.parse(raw.claimedAt));
+      app.status = raw.status;
+      if (validDate(raw.doneAt)) app.doneAt = Date.parse(raw.doneAt);
+    }
+    return { app, decision: Object.freeze({
+      status: d.status, jobId: raw.id, clientId: client.id, decidedAt: d.decidedAt,
+      source: d.source, actorId: d.actorId, actorType: d.actorType
+    }) };
+  }
+
+  function installApprovalSnapshot(payload) {
+    if (DEMO_APPROVAL_MODE) throw Error('Live approvals cannot be installed in demo mode');
+    if (!payload || !Array.isArray(payload.jobs)) throw Error('Invalid client approval snapshot');
+    const counts = new Map();
+    for (const raw of payload.jobs) {
+      if (raw && Number.isSafeInteger(raw.id)) counts.set(raw.id, (counts.get(raw.id) || 0) + 1);
+    }
+    // Ambiguous/duplicate job IDs are excluded even when one copy says approved.
+    const entries = payload.jobs.filter(raw => raw && counts.get(raw.id) === 1)
+      .map(normalizeApprovedJob).filter(Boolean);
+    const fingerprint = JSON.stringify(entries);
+    const changed = state.approvalSync.status !== 'ready' || approvalFingerprint !== fingerprint;
+    state.approvalSync = { status: 'ready', lastSuccess: Date.now() };
+    if (!changed) return false;
+    const previous = new Map(state.applications.map(app => [app.id, app]));
+    clientApprovals.clear();
+    for (const entry of entries) {
+      const app = entry.app;
+      const old = previous.get(app.id);
+      if (old && old.clientId === app.clientId && old.company === app.company && old.title === app.title) {
+        // Retain local Ops state without touching the client approval decision.
+        app.evidence = old.evidence;
+        if (app.status === 'unclaimed' && old.claimedInDemoSession && old.claimRecord) {
+          setClaimRecord(app, userDirectory[old.claimRecord.claimed_by], old.claimedAt, true);
+          app.status = old.status;
+          app.reason = old.reason;
+          if (old.doneAt) app.doneAt = old.doneAt;
+        }
+      }
+      clientApprovals.set(app.id, entry);
+    }
+    state.applications = entries.map(entry => entry.app);
+    approvalFingerprint = fingerprint;
+    restoreDemoClaims();
+    hydrateOriginalPostLinks();
+    restoreOpsJobFeedback();
+    for (const [id, doc] of cvDocuments) {
+      const before = previous.get(id);
+      const after = clientApprovals.get(id)?.app;
+      if (!before || !after || before.company !== after.company || before.title !== after.title ||
+          before.match !== after.match || before.baseCvScore !== after.baseCvScore ||
+          before.location !== after.location || before.role !== after.role || before.day !== after.day) {
+        try { URL.revokeObjectURL(doc.previewUrl); } catch (_) {}
+        cvDocuments.delete(id);
+      }
+    }
+    return true;
+  }
+
+  function clearApprovalSnapshot(status) {
+    const changed = state.approvalSync.status !== status || state.applications.length > 0;
+    clientApprovals.clear();
+    demoApprovals.clear();
+    state.applications = [];
+    for (const doc of cvDocuments.values()) { try { URL.revokeObjectURL(doc.previewUrl); } catch (_) {} }
+    cvDocuments.clear();
+    approvalFingerprint = '';
+    state.approvalSync = { status, lastSuccess: 0 };
+    return changed;
+  }
+
+  function repaintApprovals() {
+    // A withdrawn approval also invalidates an already-open detail page or job modal.
+    const current = state.view === 'job' ? viewableApp(state.jobId) : null;
+    if (state.view === 'job' && !current) {
+      state.jobId = null;
+      history.replaceState(null, '', '#queues');
+      route();
+      showToast('This job is no longer available in the client-approved queue.', true);
+      return;
+    }
+    if (activeJobFeedback && !viewableApp(activeJobFeedback.appId)) closeJobFeedback();
+    if (originalPostEdit && !viewableApp(originalPostEdit.appId)) closeOriginalPostEditor();
+    if (recruiterEmailAppId !== null && !viewableApp(recruiterEmailAppId)) closeRecruiterEmail();
+    closeCustomCVs();
+    render();
+  }
+
+  function refreshClientApprovals(repaint = true) {
+    if (DEMO_APPROVAL_MODE) {
+      if (installDemoApprovalSnapshot() && repaint) {
+        repaintApprovals();
+        restoreEvidence();
+      }
+      return Promise.resolve(true);
+    }
+    if (approvalRequest) return approvalRequest;
+    const endpoint = approvalEndpoint();
+    if (!endpoint) {
+      if (clearApprovalSnapshot('disconnected') && repaint) repaintApprovals();
+      return Promise.resolve(false);
+    }
+    // On resume, do not retain a snapshot whose freshness window has expired.
+    if (state.approvalSync.status === 'ready' && Date.now() - state.approvalSync.lastSuccess > APPROVAL_MAX_AGE_MS) {
+      if (clearApprovalSnapshot('unavailable') && repaint) repaintApprovals();
+    }
+    const priorStatus = state.approvalSync.status;
+    if (priorStatus === 'disconnected') state.approvalSync.status = 'loading';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    approvalRequest = (async () => {
+      let changed;
+      try {
+        const response = await fetch(endpoint, {
+          method: 'GET', credentials: 'same-origin', cache: 'no-store',
+          redirect: 'error', headers: {'Accept': 'application/json'}, signal: controller.signal,
+        });
+        if (!response.ok || navigator.onLine === false) throw Error('Approval source unavailable');
+        const payload = await response.json();
+        if (navigator.onLine === false) throw Error('Approval source offline');
+        changed = installApprovalSnapshot(payload);
+      } catch (_) {
+        changed = clearApprovalSnapshot('unavailable');
+      } finally {
+        clearTimeout(timer);
+      }
+      if (changed && repaint) {
+        repaintApprovals();
+        restoreEvidence();
+      }
+      return state.approvalSync.status === 'ready';
+    })().finally(() => { approvalRequest = null; });
+    return approvalRequest;
+  }
+
+  function approvalEmptyMessage() {
+    if (DEMO_APPROVAL_MODE) return 'No demo jobs match these filters. Select All in a filter or adjust your search.';
+    if (state.approvalSync.status === 'disconnected') return 'Client approval source is not connected. Only actual client-approved jobs can appear here.';
+    if (state.approvalSync.status === 'loading') return 'Checking the Client Dashboard for approved jobs…';
+    if (state.approvalSync.status !== 'ready' || Date.now() - state.approvalSync.lastSuccess > APPROVAL_MAX_AGE_MS) return 'Client approval data is unavailable or out of date. Jobs are hidden until approval can be confirmed.';
+    if (!getTrackerPersonaJobs().length) return 'No jobs are currently approved by this client for this persona.';
+    return 'No jobs match these filters. Select All in a filter or adjust your search.';
   }
 
   const countByStatus = (status, clientId) =>
     visibleApps().filter((app) => [].concat(status).includes(app.status) && (!clientId || app.clientId === clientId)).length;
 
-  /** Rows of the active client + persona after search/date/progress filters, newest first. */
-  function getFilteredJobs() {
-    const { clientId, personaIndex, search, date, progress } = state.filters;
-    const client = findClient(clientId);
+  /** Approved rows for the active client/persona, restricted to the viewing scope. */
+  function getTrackerPersonaJobs() {
+    const { clientId, personaIndex } = state.filters;
+    const client = visibleClients().find(c => c.id === clientId);
+    if (!client || !client.roles[personaIndex]) return [];
     const role = client.roles[personaIndex];
+    return state.applications.filter(app => isClientApproved(app) && app.clientId === client.id && app.role === role);
+  }
+
+  function getAvailableCompanies() {
+    return [...new Set(getTrackerPersonaJobs().map(app => app.company).filter(Boolean))].sort((a,b) => a.localeCompare(b));
+  }
+
+  const applicationTypeFor = app => APPLICATION_TYPE_OPTIONS.some(([value]) => value === app.applicationType) ? app.applicationType : 'not_specified';
+
+  // Blank/zero means no lower bound. A salary value is expressed in USD thousands.
+  function numericFilterMinimum(value, maximum = Infinity) {
+    if (value === '' || value === null || value === undefined) return 0;
+    const number = Number(value);
+    return Number.isFinite(number) && number >= 0 && number <= maximum ? number : 0;
+  }
+
+  /** Compose every tracker filter; the same result powers pagination and CSV export. */
+  function getFilteredJobs() {
+    const { search, date, progress, matchStrength = 'all', recruiter = 'all', company = 'all', applicationType = 'all',
+      minBaseScore = '', minSalaryK = '' } = state.filters;
+    const minBase = numericFilterMinimum(minBaseScore, 100);
+    const minSalary = numericFilterMinimum(minSalaryK, Number.MAX_VALUE / 1000) * 1000;
     const query = search.trim().toLowerCase();
 
     const matchesDate = (app) =>
-      date === 'all' || (date === 'recent' ? app.day >= RECENT_DAY_THRESHOLD : dayToIso(app.day) === date);
+      date === 'all' || (date === 'recent' ? app.day >= Math.max(...getTrackerPersonaJobs().map(a => a.day - 2)) : dayToIso(app.day) === date);
     const matchesQuery = (app) =>
       !query || `${app.company} ${app.title} ${app.location} ${app.tag}`.toLowerCase().includes(query);
 
-    return state.applications
+    return getTrackerPersonaJobs()
       .filter((app) =>
-        app.clientId === client.id &&
-        app.decision === 'ACCEPTED' &&
-        app.role === role &&
+        (matchStrength === 'all' || matchStrength === getJobMatchStrength(app)) &&
+        (recruiter === 'all' || (recruiter === 'available' && hasRecruiterContact(app)) || (recruiter === 'unavailable' && !hasRecruiterContact(app))) &&
+        (company === 'all' || company === app.company) &&
+        (applicationType === 'all' || applicationType === applicationTypeFor(app)) &&
+        (!minBase || (Number.isFinite(getBaseCvScore(app)) && getBaseCvScore(app) >= minBase)) &&
+        (!minSalary || (Number.isFinite(app.minSalary) && app.minSalary >= minSalary)) &&
         matchesDate(app) &&
-        (progress === 'all' || (progress === 'attention' ? ATTENTION.includes(app.status) : app.status === progress)) &&
+        matchesProgressFilter(app, progress) &&
         matchesQuery(app))
       .sort((a, b) => ({ new: b.day - a.day, old: a.day - b.day, match: b.match - a.match }[state.filters.sort]) || a.id - b.id);
   }
 
   /** Distinct run dates available for the active client + persona (newest first). */
   function getAvailableDates() {
-    const { clientId, personaIndex } = state.filters;
-    const role = findClient(clientId).roles[personaIndex];
-    const days = new Set(
-      state.applications.filter((app) => app.decision === 'ACCEPTED' && app.clientId === clientId && app.role === role).map((app) => app.day),
-    );
+    const days = new Set(getTrackerPersonaJobs().map(app => app.day));
     return [...days].sort((a, b) => b - a).map(dayToIso);
   }
 
@@ -527,7 +849,7 @@
   /** Aggregate sample pipeline records for the assigned clients; never expose individually unapproved jobs. */
   function renderOverviewProgress() {
     const ids = new Set(visibleClients().map((c) => c.id));
-    const scoped = state.applications.filter((a) => ids.has(a.clientId));
+    const scoped = state.applications.filter((a) => isClientApproved(a) && ids.has(a.clientId));
     const approved = visibleApps();
     const submitted = approved.filter((a) => a.status === 'submitted');
     // The prototype does not track an independent CV generation event. Approved
@@ -554,7 +876,7 @@
         <strong class="progress-bar-value">${value.toLocaleString('en-US')}</strong>
       </div>`;
     const trends = [
-      ['Curated', scoped, 'progress-curated'],
+      [DEMO_APPROVAL_MODE ? 'Curated' : 'In approved feed', scoped, 'progress-curated'],
       ['CVs', cvRecords, 'progress-cv'],
       ['Approved', approved, 'progress-approved'],
     ];
@@ -592,7 +914,7 @@
           <div class="progress-group">
             <h3 class="progress-caption">Since you started</h3>
             <div class="progress-bars">
-              ${totalBar('Jobs curated', scoped.length, 'progress-curated')}
+              ${totalBar(DEMO_APPROVAL_MODE ? 'Jobs curated' : 'Jobs in approved feed', scoped.length, 'progress-curated')}
               ${totalBar('Marked applied', submitted.length, 'progress-applied')}
             </div>
             <p class="progress-note">Totals for your assigned client workspaces. Each job is counted once; marked applied means successfully submitted.</p>
@@ -600,14 +922,14 @@
           <div class="progress-group">
             <div class="progress-period-head">
               <h3 class="progress-caption">Last 30 days</h3>
-              <span class="progress-date-range">${period} · demo pipeline dates</span>
+              <span class="progress-date-range">${period} · ${DEMO_APPROVAL_MODE ? 'demo' : 'feed'} pipeline dates</span>
             </div>
             <div class="progress-trends">${trends.map(trendCard).join('')}</div>
-            <p class="progress-note">Daily counts are based on pipeline run dates. CV totals represent client-unlocked approved jobs; independent CV generation and prior-period history are not in the demo data.</p>
+            <p class="progress-note">Daily counts are based on pipeline run dates. CV totals represent the approved job records in the feed, not verified CV-generation events.</p>
           </div>
           <div class="progress-foot">
-            <span class="progress-pill">${countBetween(scoped, end, end)} curated on latest run</span>
-            <span class="progress-pill">${approved.length} approved jobs with CVs</span>
+            <span class="progress-pill">${countBetween(scoped, end, end)} approved jobs on latest run</span>
+            <span class="progress-pill">${approved.length} client-approved jobs</span>
             <span class="progress-pill">${submitted.length} application${submitted.length === 1 ? '' : 's'} submitted</span>
           </div>
         </div>
@@ -643,31 +965,38 @@
   }
 
   // Incoming client comments, plus client replies to existing job-specific questions.
-  // Outbound messages on their own must never activate a feedback flag.
+  // Outbound messages never masquerade as received client feedback.
   const jobFeedback = (app) => [
     ...state.clientJobFeedback.filter((f) => f.clientId === app.clientId && f.appId === app.id),
     ...state.feedback.filter((f) => f.clientId === app.clientId && f.appId === app.id && f.reply)
       .map((f) => ({ text: f.reply, receivedAt: f.replyAt || '', demo: true })),
   ];
 
+  const savedJobFeedback = app => state.opsJobFeedback.filter(f => f.clientId === app.clientId && f.appId === app.id);
+
   function renderFeedbackFlag(app) {
     const hasFeedback = jobFeedback(app).length > 0;
-    const label = hasFeedback ? 'Client feedback received' : 'No client feedback';
-    return `<button class="job-feedback-flag${hasFeedback ? ' has-feedback' : ''}" type="button" data-action="open-job-feedback" data-id="${app.id}" title="${label}" aria-label="${label} for ${escapeHtml(app.company)}" aria-haspopup="dialog">${icon('flag')}</button>`;
+    const hasSavedFeedback = savedJobFeedback(app).length > 0;
+    const label = hasFeedback ? (hasSavedFeedback ? 'Client feedback received and Ops feedback saved' : 'Client feedback received') : hasSavedFeedback ? 'Ops feedback saved' : 'No feedback — add feedback';
+    const flagClass = hasFeedback ? ' has-feedback' : hasSavedFeedback ? ' has-ops-feedback' : '';
+    return `<button class="job-feedback-flag${flagClass}" type="button" data-action="open-job-feedback" data-id="${app.id}" title="${label}" aria-label="${label} for ${escapeHtml(app.company)}" aria-haspopup="dialog">${icon('flag')}</button>`;
   }
 
-  // The existing job-detail screen uses match - 18 as its base CV score.
-  // Strong/Possible is a demo classification based on that base score.
+  // Strong/Possible uses the source's supplied base CV score; missing is not assessed.
+  const getBaseCvScore = app => Number.isFinite(app.baseCvScore) ? app.baseCvScore : null;
+  const getJobMatchStrength = app => !Number.isFinite(getBaseCvScore(app)) ? 'not_assessed' : getBaseCvScore(app) >= 70 ? 'strong' : 'possible';
+
   function queueMatchStrength(app) {
-    const base = app.match - 18;
-    return base >= 70
-      ? '<span class="queue-match-badge strong" title="Demo match strength: base ATS score 70 or above">Strong</span>'
-      : '<span class="queue-match-badge possible" title="Demo match strength: base ATS score below 70">Possible</span>';
+    if (!Number.isFinite(getBaseCvScore(app))) return '<span class="queue-field-missing" title="No base CV score available">Not assessed</span>';
+    return getJobMatchStrength(app) === 'strong'
+      ? '<span class="queue-match-badge strong" title="Match strength: base ATS score 70 or above">Strong</span>'
+      : '<span class="queue-match-badge possible" title="Match strength: base ATS score below 70">Possible</span>';
   }
 
   function queueATSScore(app) {
+    if (!Number.isFinite(app.match) || !Number.isFinite(getBaseCvScore(app))) return '<span class="queue-field-missing" title="No verified base or tailored CV score">—</span>';
     const tailored = app.match;
-    const base = tailored - 18;
+    const base = getBaseCvScore(app);
     const gain = tailored - base;
     return `<span class="queue-ats-score" title="Base CV: ${base}%; tailored CV: ${tailored}%; improvement: +${gain} points" aria-label="ATS score: ${base} to ${tailored}, plus ${gain} points"><span class="ats-base">${base}</span><span class="ats-arrow" aria-hidden="true">→</span><span class="ats-tailored">${tailored}</span><span class="ats-gain">(+${gain})</span></span>`;
   }
@@ -679,27 +1008,35 @@
 
   function queueRecruiter(app) {
     return hasRecruiterContact(app)
-      ? '<span class="queue-recruiter-mark" title="Recruiter contact available (demo)" aria-label="Recruiter contact available (demo)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span>'
-      : '<span class="queue-field-missing" title="No recruiter contact available (demo)" aria-label="No recruiter contact available">—</span>';
+      ? '<span class="queue-recruiter-mark" title="Recruiter contact available" aria-label="Recruiter contact available"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span>'
+      : '<span class="queue-field-missing" title="No recruiter contact available" aria-label="No recruiter contact available">—</span>';
   }
 
   function queueSalary(value) {
     return Number.isFinite(value)
-      ? `<span class="queue-salary" title="Illustrative demo salary: $${value.toLocaleString('en-US')} USD">$${(value / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}k</span>`
+      ? `<span class="queue-salary" title="Reported salary: $${value.toLocaleString('en-US')} USD">$${(value / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}k</span>`
       : '<span class="queue-field-missing" title="Salary not available">—</span>';
   }
 
+  function renderClientDecision(app) {
+    const decision = currentClientApproval(app);
+    if (decision?.status !== 'APPROVED') return '';
+    const title = decision.source === 'demo_fixture' ? 'Demo approval — sample data, not a recorded client decision' : 'Approved by client · ' + jobSummaryDate(decision.decidedAt);
+    return '<span class="queue-match-badge approved" title="' + escapeHtml(title) + '">Approved <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span>';
+  }
+
   function renderJobRow(app, index) {
+    if (!isClientApproved(app)) return '';
     const locked = app.status === 'unclaimed';
     const lock = locked ? ' disabled title="Claim to unlock"' : '';
     return `
       <tr data-action="open-job" data-id="${app.id}">
         <td class="job-row-number"><span class="job-index-flag">${pad2(index)}${renderFeedbackFlag(app)}</span></td>
         <td>${dayToLabel(app.day)}</td>
-        <td><div class="company"><strong>${app.company}</strong></div></td>
-        <td class="jt"><b>${app.title}</b>${app.tag ? `<small>${app.tag}</small>` : ''}</td>
+        <td><div class="company"><strong>${escapeHtml(app.company)}</strong></div></td>
+        <td class="jt"><b>${escapeHtml(app.title)}</b>${app.tag ? `<small>${escapeHtml(app.tag)}</small>` : ''}</td>
         <td class="job-location"><span class="job-location-name">${escapeHtml(app.location)}</span><span class="location-badge ${app.workMode === 'Remote' ? 'remote' : app.workMode === 'Hybrid' ? 'hybrid' : ''}">${escapeHtml(app.workMode)}</span></td>
-        <td><span class="queue-match-badge approved">Approved <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span></td>
+        <td>${renderClientDecision(app)}</td>
         <td>${queueMatchStrength(app)}</td>
         <td>${queueATSScore(app)}</td>
         <td>${renderCustomCVControls(app)}</td>
@@ -707,7 +1044,7 @@
         <td>${queueSalary(app.minSalary)}</td>
         <td>${queueSalary(app.maxSalary)}</td>
         <td><button class="vp" type="button" data-action="post" data-id="${app.id}"${lock}>${icon('ext')}View post</button></td>
-        <td>${statusCell(app)}</td>
+        <td>${statusCell(app)}${app.realPostingDemo && app.status === 'submitted' ? '<small class="mt" style="display:block">Demo only</small>' : ''}</td>
         <td>${locked ? '\u2014' : escapeHtml(claimantName(app))}</td>
         <td>${claimAge(app)}</td>
         <td class="job-evidence-cell">${renderEvidenceFiles(app)}</td>
@@ -737,13 +1074,12 @@
   function renderJobSummary(app, client) {
     const [plan, consent] = CLIENT_META[client.id];
     const email = `${client.name.split(' ')[0].toLowerCase()}.career@gmail.com`;
-    // The existing client context uses day - 1 for unlocked and day for delegated.
-    const unlocked = jobSummaryDate(dayToIso(app.day - 1), true);
+    // Approval time comes only from the persisted client decision.
+    const unlocked = jobSummaryDate(currentClientApproval(app)?.decidedAt);
     const reached = jobSummaryDate(dayToIso(app.day), true);
     const queue = app.status === 'unclaimed' ? 'queued' : app.status === 'submitted' ? 'submitted' : STATE_META[app.status][0];
-    const signed = consent === 'signed';
     const field = (label, value, cls = '', title = '') => `<div class="job-summary-field"><dt>${escapeHtml(label)}</dt><dd${cls ? ` class="${cls}"` : ''}${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(value)}</dd></div>`;
-    const authorization = `<div class="job-summary-field"><dt>Authorization to apply</dt><dd class="${signed ? 'consent-signed' : 'consent-pending'}">${signed ? 'Signed <span class="job-summary-missing-date" title="Signature date is not stored in the current dashboard">· date unavailable</span>' : 'Pending'}</dd></div>`;
+    const authorization = field('Authorization to apply', app.demoFixture ? 'Not verified — demo only' : 'Separate consent record not connected', 'consent-pending');
     return `
       <section class="card job-summary-card" aria-label="Client summary">
         <div class="job-summary-heading">
@@ -751,7 +1087,7 @@
           <span class="job-summary-email" title="Job-search email in the current dashboard">${escapeHtml(email)}</span>
         </div>
         <dl class="job-summary-fields">
-          ${field('Client unlocked this job', unlocked)}
+          ${field('Client approved this job', app.demoFixture ? 'Approved (demo)' : unlocked)}
           ${field('Persona', app.role)}
           ${field('Routing decision', app.routingDecision || 'human', '', app.routingDecision ? '' : 'Manual ops queue; no separate routing decision is stored.')}
           ${field('Reached ops', reached)}
@@ -765,14 +1101,14 @@
           ${field('Queue status', queue)}
           ${field('Priority', Number.isFinite(app.priority) ? app.priority : 0, '', Number.isFinite(app.priority) ? '' : 'Default priority (0) for the demo queue; no separate priority is stored.')}
           ${field('Claimed by', app.claimedBy ? claimantName(app) : '—')}
-          ${field('Submitted', app.status === 'submitted' ? jobSummaryDate(app.doneAt) : '—')}
+          ${field('Submitted', app.realPostingDemo && app.status === 'submitted' ? 'Demo completed — not sent' : app.status === 'submitted' ? jobSummaryDate(app.doneAt) : '—')}
         </dl>
       </section>`;
   }
 
 
   // Use the selected client's existing Question Bank, not screenshot example values.
-  function renderJobClientProfile(client) {
+  function renderJobClientProfile(client, app) {
     const answers = state.qa[client.id] || [];
     const normalize = (value) => String(value).trim().toLowerCase().replace(/[?]+$/, '').trim();
     const answer = (...labels) => {
@@ -791,6 +1127,7 @@
     return `
       <section class="card job-summary-card" aria-labelledby="job-client-profile-title">
         <div class="job-summary-heading"><h2 class="ct2" id="job-client-profile-title">Client Profile</h2></div>
+        <p class="mt">Client profile is the existing local prototype; verify details against the actual client record before applying.</p>
         <dl class="job-summary-fields">
           ${field('Legal name', legalName, 'Selected client name; legal identity is not independently verified.')}
           ${field('Application email', applicationEmail)}
@@ -805,12 +1142,11 @@
 
   /** Job page: opens only after a claim. Shows CVs, scores, client context, status flow and activity. */
   function renderJob() {
-    const a = findApplication(state.jobId);
+    const a = viewableApp(state.jobId);
+    if (!a || a.status === 'unclaimed') return '<div class="card pad"><p class="mt">This job is not currently available in the client-approved queue.</p><button class="btn" data-action="back">Back to queue</button></div>';
     const c = findClient(a.clientId);
     const [plan] = CLIENT_META[c.id];
     const [label, tone] = STATE_META[a.status];
-    const kw = KEYWORDS.map((_, i) => KEYWORDS[(i + a.id) % 8]);
-    const chips = (list, cls) => `<div class="chips">${list.map((k) => `<span class="b ${cls}">${k}</span>`).join('')}</div>`;
     const btn = (action, text) => `<button class="btn" type="button" data-action="${action}" data-id="${a.id}">${text}</button>`;
 
     const contactAvailable = hasRecruiterContact(a);
@@ -819,7 +1155,7 @@
     const noRecruiter = '<p class="mt">No recruiter contact available for this job. Recruiter email and outreach are unavailable.</p>';
     const recruiter = plan === 1999
       ? card('Recruiter outreach (ops-managed)', contactAvailable
-        ? kv('Recruiter (demo)', escapeHtml(draft.to)) + kv('Subject', escapeHtml(draft.subject))
+        ? kv('Recruiter', escapeHtml(draft.to)) + kv('Subject', escapeHtml(draft.subject))
           + kv('Attachment', 'Custom CV (attached to email draft)')
           + `<p class="mt"><span class="pf">${btn('preview-draft', 'Preview email')}</span></p><h3 class="ct2">Outreach history</h3>${hist}`
         : noRecruiter)
@@ -832,22 +1168,21 @@
     return `
       <div class="card ch"><div class="cht">
         <button class="mb" type="button" data-action="back" aria-label="Back to queue">${icon('left')}</button>
-        <div class="cht-title"><h2>${a.company} \u2014 ${a.title}</h2><small>${c.name} \u2022 ${a.role}</small></div>
+        <div class="cht-title"><h2>${escapeHtml(a.company)} \u2014 ${escapeHtml(a.title)}</h2><small>${c.name} \u2022 ${a.role}</small></div>
         <span class="b ${tone}">${escapeHtml(label)}</span>
       </div></div>
       ${renderJobSummary(a, c)}
-      ${renderJobClientProfile(c)}
+      ${renderJobClientProfile(c, a)}
       <div class="g2">
-        ${card('Job description', `<p class="mt">${a.company} is hiring a ${a.title} (${a.location}, ${a.workMode}). ${a.tag ? `Focus: ${a.tag}. ` : ''}The full description loads from the job posting once a database is connected.</p>`)}
+        ${card('Job description', a.description ? '<p class="mt" style="white-space:pre-wrap">' + escapeHtml(a.description) + '</p>' : '<p class="mt">Job description not supplied by the connected source. See the original post.</p>')}
         ${card('Job and CV',
-    kv('Location', `${a.location} / ${a.workMode}`)
+    kv('Location', `${escapeHtml(a.location)} / ${escapeHtml(a.workMode)}`)
     + kv('Original post', btn('post', 'View post')) + kv('Custom CV', renderCustomCVControls(a, true))
-    + kv('ATS score', `${a.match - 18}% \u2192 ${a.match}%`) + kv('Keywords added', chips(kw.slice(0, 4), 'ok'))
-    + kv('Keywords missing', chips(kw.slice(4, 6), 'bad'))
+    + kv('ATS score', Number.isFinite(a.match) && Number.isFinite(getBaseCvScore(a)) ? `${getBaseCvScore(a)}% → ${a.match}%` : 'Not assessed') + kv('Keywords', 'Not supplied') + '<p class="mt">Custom CV preview is a demo file; actual CV storage is not connected.</p>'
     + kv('Base CV', `<span class="pf">${btn('basecv', 'Client')}${btn('basecv', 'Persona')}</span>`)
     + kv('Question Bank', `<button class="btn" type="button" data-action="goto-profile" data-id="${c.id}">Open</button>`))}
         ${recruiter}
-        ${card('Evidence history', renderEvidenceFiles(a, true) + (a.status === 'submitted' ? kv('Proof', 'Confirmation email in the client mailbox') : '') + '<p class="mt">Attachments are kept locally in this browser when supported; no evidence is sent to a server.</p>')}
+        ${card('Evidence history', renderEvidenceFiles(a, true) + '' + '<p class="mt">Attachments are kept locally in this browser when supported; no evidence is sent to a server.</p>')}
         ${card('Client feedback', feedbackBlock(c.id, a.id))}
         ${card('Activity', acts)}
       </div>`;
@@ -934,7 +1269,7 @@
   }
 
   function renderAccess() {
-    const apps = state.applications.filter((a) => a.decision === 'ACCEPTED');
+    const apps = state.applications.filter((a) => isClientApproved(a));
     const rows = CLIENTS.map((c) => {
       const cover = state.cover[c.id] || [];
       const btns = Object.entries(OPS).map(([id, n]) =>
@@ -1099,17 +1434,11 @@
       </div>`;
   }
 
-  function renderQueues() {
+  function renderTrackerResults() {
     const f = state.filters;
-    const vc = visibleClients();
-    if (!vc.length) return '<div class="card"><div class="empty">No clients are assigned to you. Ask an admin for access.</div></div>';
-    if (!vc.some((c) => c.id === f.clientId)) f.clientId = vc[0].id;
-    const sec = f.section;
-
-    const client = findClient(f.clientId);
-
     // Any filter change sends the user back to the first page.
-    const signature = [f.clientId, f.personaIndex, f.search, f.date, f.progress, f.sort].join('|');
+    const signature = JSON.stringify([f.clientId, f.personaIndex, f.search, f.date, f.progress, f.sort,
+      f.matchStrength, f.recruiter, f.company, f.applicationType, f.minBaseScore, f.minSalaryK]);
     if (f.signature !== signature) {
       f.signature = signature;
       f.page = 1;
@@ -1121,20 +1450,42 @@
     const offset = (f.page - 1) * PAGE_SIZE;
     const visible = jobs.slice(offset, offset + PAGE_SIZE);
 
+    const table = `<div class="tw"><table>
+          <thead><tr><th class="job-row-number"># <span class="job-feedback-hint" title="Orange flag: client feedback received. Filled dark flag: Ops feedback saved. Outline gray flag: no feedback. Select a flag to view or add feedback." aria-label="Client feedback status">${icon('info')}</span></th><th>Delegated</th><th>Company</th><th>Job title</th><th>Job location</th><th>Your decision</th><th>Match strength</th><th>ATS score</th><th>Custom CV</th><th title="Reported recruiter contact availability">Recruiter</th><th title="Reported minimum annual salary (USD)">Min salary</th><th title="Reported maximum annual salary (USD)">Max salary</th><th>Original post</th><th>Progress</th><th>Claimed by</th><th>Claim age</th><th>Evidence</th><th>Action</th></tr></thead>
+          <tbody>${visible.map((app, i) => renderJobRow(app, offset + i + 1)).join('')}</tbody>
+        </table></div>${visible.length ? '' : '<div class="empty" role="status">' + escapeHtml(approvalEmptyMessage()) + '</div>'}`;
+
+    return `
+        ${table}
+        <div class="ft">
+          <span>Showing ${visible.length} of ${jobs.length} approved applications</span>
+          ${renderPagination(f.page, pages)}
+        </div>
+    `;
+  }
+
+  function renderQueues() {
+    const f = state.filters;
+    const vc = visibleClients();
+    if (!vc.length) return '<div class="card"><div class="empty">No clients are assigned to you. Ask an admin for access.</div></div>';
+    if (!vc.some((c) => c.id === f.clientId)) f.clientId = vc[0].id;
+    const sec = f.section;
+
+    const client = findClient(f.clientId);
+
+    // A company selected for a different persona must not leave this queue stuck empty.
+    const availableCompanies = getAvailableCompanies();
+    if (f.company !== 'all' && !availableCompanies.includes(f.company)) f.company = 'all';
     const personaTabs = client.roles.map((role, i) => {
       const active = i === f.personaIndex;
-      const total = state.applications.filter((app) => app.decision === 'ACCEPTED' && app.clientId === client.id && app.role === role).length;
+      const total = state.applications.filter((app) => isClientApproved(app) && app.clientId === client.id && app.role === role).length;
       return `<button class="ptab ${active ? 'on' : ''}" type="button" data-action="persona" data-index="${i}">${active ? icon('check') : ''}${role}<small>${total} jobs</small></button>`;
     }).join('');
 
     const dateOptions = [['all', 'All dates'], ...getAvailableDates().map((d) => [d, d])];
+    const companyOptions = [['all', 'All'], ...availableCompanies.map(company => [company, company])].map(([value,label]) =>
+      `<option value="${escapeHtml(value)}"${value === f.company ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
 
-    const table = visible.length
-      ? `<div class="tw"><table>
-          <thead><tr><th class="job-row-number"># <span class="job-feedback-hint" title="Orange flag: client feedback received. Gray flag: no client feedback. Select a flag to view." aria-label="Client feedback status">${icon('info')}</span></th><th>Delegated</th><th>Company</th><th>Job title</th><th>Job location</th><th>Your decision</th><th>Match strength</th><th>ATS score</th><th>Custom CV</th><th title="Demo recruiter contact availability">Recruiter</th><th title="Illustrative minimum annual salary (USD)">Min salary</th><th title="Illustrative maximum annual salary (USD)">Max salary</th><th>Original post</th><th>Progress</th><th>Claimed by</th><th>Claim age</th><th>Evidence</th><th>Action</th></tr></thead>
-          <tbody>${visible.map((app, i) => renderJobRow(app, offset + i + 1)).join('')}</tbody>
-        </table></div>`
-      : '<div class="empty">No jobs match these filters. Clear the search or choose another status.</div>';
 
     return `
       <div class="card ch">
@@ -1149,7 +1500,7 @@
       ${sec !== 'tracker' ? { profile: renderProfile, account: renderAccount, info: renderInfo, feedback: renderFeedbackTab }[sec](client) : `<div class="card sec">
         <div class="tb">
           <input id="job-search" type="search" placeholder="Search company, title, keywords..." value="${escapeHtml(f.search)}" aria-label="Search jobs">
-          <select id="progress-filter" aria-label="Apply">${optionsHtml([...STATE_FILTER_OPTIONS, ...state.customStatuses.map((c) => [c.key, `Status: ${escapeHtml(c.label)}`])], f.progress)}</select>
+          <select id="progress-filter" aria-label="Progress">${optionsHtml(progressFilterOptions(), f.progress)}</select>
           <select id="sort-filter" aria-label="Sort">${optionsHtml([['new', 'Sort: Newest'], ['old', 'Sort: Oldest'], ['match', 'Sort: ATS match']], f.sort)}</select>
           <span class="spacer"></span>
           <label class="dl"><select id="date-filter" aria-label="Pipeline run date">${optionsHtml(dateOptions, f.date)}</select></label>
@@ -1157,11 +1508,28 @@
           ${f.date !== 'all' ? '<button class="btn" type="button" data-action="date-shortcut" data-value="all">Clear</button>' : ''}
           <button class="btn" type="button" data-action="export">Export</button>
         </div>
-        ${table}
-        <div class="ft">
-          <span>Showing ${visible.length} of ${jobs.length} approved applications</span>
-          ${renderPagination(f.page, pages)}
+        <div class="tb tracker-extra-filters" role="group" aria-label="Job filters">
+          <label class="dl" for="match-strength-filter">Match strength
+            <select id="match-strength-filter">${optionsHtml([['all', 'All'], ['strong', 'Strong'], ['possible', 'Possible'], ['not_assessed', 'Not assessed']], f.matchStrength)}</select>
+          </label>
+          <label class="dl" for="recruiter-filter">Recruiter
+            <select id="recruiter-filter">${optionsHtml([['all', 'All'], ['available', 'Available'], ['unavailable', 'Not available']], f.recruiter)}</select>
+          </label>
+          <label class="dl" for="company-filter">Company list
+            <select id="company-filter">${companyOptions}</select>
+          </label>
+          <label class="dl" for="application-type-filter" title="Application type supplied by the connected job source.">Application type
+            <select id="application-type-filter">${optionsHtml([['all', 'All'], ...APPLICATION_TYPE_OPTIONS], f.applicationType)}</select>
+          </label>
+          <label class="dl" for="min-base-score-filter" title="Minimum original Base CV score before tailoring (0–100)">Minimum base CV score
+            <input class="tracker-minimum" id="min-base-score-filter" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0" value="${escapeHtml(f.minBaseScore ?? '')}">
+          </label>
+          <label class="dl" for="min-salary-filter" title="Minimum annual salary in USD thousands. For example, 150 means $150,000.">Minimum salary ($k)
+            <input class="tracker-minimum" id="min-salary-filter" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${escapeHtml(f.minSalaryK ?? '')}">
+          </label>
         </div>
+        <p class="mt" style="margin:0 14px 10px" role="status">${DEMO_APPROVAL_MODE ? 'Demo mode · Approved decisions are sample data. Live client approval sync is not connected.' : state.approvalSync.status === 'ready' ? 'Showing only jobs explicitly approved by the client. Approval sync refreshes automatically.' : 'Waiting for verified client approvals.'} ${DEMO_APPROVAL_MODE ? '' : '<button class="btn" type="button" data-action="refresh-approvals">Refresh</button>'}</p>
+        <div id="tracker-results">${renderTrackerResults()}</div>
       </div>`}`;
   }
 
@@ -1177,7 +1545,7 @@
     const query = f.clientSearch.toLowerCase();
     const items = visibleClients().filter((client) => client.name.toLowerCase().includes(query)).map((client) => {
       const active = client.id === f.clientId;
-      const total = state.applications.filter((app) => app.decision === 'ACCEPTED' && app.clientId === client.id).length;
+      const total = state.applications.filter((app) => isClientApproved(app) && app.clientId === client.id).length;
       return `
         <button class="cr ${active ? 'on' : ''}" type="button" data-action="open-client" data-id="${client.id}">
           <span class="av2">${initials(client.name)}</span>
@@ -1249,8 +1617,8 @@
   // A private MessageChannel carries the data only to the tab created by this
   // specific click; no credentials or Gmail access tokens are included.
   const jobTabRequests = new Map();
-  const jobTabStateKeys = ['applications', 'assign', 'audit', 'qa', 'feedback',
-    'clientJobFeedback', 'cover', 'settings', 'outreach', 'preview', 'customStatuses', 'filters', 'bankClient', 'qaSearch'];
+  const jobTabStateKeys = ['assign', 'audit', 'qa', 'feedback',
+    'clientJobFeedback', 'opsJobFeedback', 'cover', 'settings', 'outreach', 'preview', 'customStatuses', 'filters', 'bankClient', 'qaSearch'];
 
   function parseJobHash(hash = location.hash) {
     const match = /^#job\/(\d+)(?:\?(.*))?$/.exec(hash);
@@ -1268,7 +1636,11 @@
 
   function jobTabSnapshot(app) {
     const data = Object.fromEntries(jobTabStateKeys.map(key => [key, state[key]]));
-    return structuredClone({ jobId: app.id, userId: authenticatedUser().id, viewingAs: state.viewingAs, data });
+    const localClaim = app.claimedInDemoSession ? {
+      claim: app.claimRecord, status: app.status, reason: app.reason || '', doneAt: app.doneAt || null,
+      company: app.company, title: app.title,
+    } : null;
+    return structuredClone({ jobId: app.id, clientId: app.clientId, userId: authenticatedUser().id, viewingAs: state.viewingAs, data, localClaim });
   }
 
   function openJobNewTab(id) {
@@ -1303,6 +1675,7 @@
     const port = event.ports?.[0];
     if (!entry || event.source !== entry.child || Number(request.jobId) !== entry.context.jobId || !port) return;
     jobTabRequests.delete(request.token);
+    if (!viewableApp(request.jobId)) { port.close(); return; }
     // The transferred port belongs to the requesting document, even on file://.
     port.postMessage({ type: 'interviewSurge:job-context', token: request.token, context: entry.context });
     port.close();
@@ -1338,21 +1711,37 @@
     if (!context || context.jobId !== request.id || !knownUser(context.userId) || !knownUser(context.viewingAs)) return false;
     if (context.viewingAs === 'admin' && context.userId !== 'admin') return false;
     const data = context.data;
-    if (!data || !Array.isArray(data.applications) || !data.assign) return false;
-    const job = data.applications.find(a => a.id === request.id);
-    if (!job || job.status === 'unclaimed' || job.decision !== 'ACCEPTED' ||
+    if (!data || !data.assign) return false;
+    const job = findApplication(request.id);
+    if (job?.clientId !== context.clientId) return false;
+    if (!job || !isClientApproved(job) ||
         (context.viewingAs !== 'admin' && !data.assign[job.clientId]?.includes(context.viewingAs))) return false;
+    // A parent tab never supplies approval; only local Ops data can be handed off.
+    const local = context.localClaim;
+    if (job.status === 'unclaimed' && local && local.company === job.company && local.title === job.title &&
+        knownUser(local.claim?.claimed_by) && Number.isFinite(local.claim.claimed_at) && local.claim.claimed_at > 0 &&
+        local.claim.claimed_by_name === userDirectory[local.claim.claimed_by].name) {
+      setClaimRecord(job, userDirectory[local.claim.claimed_by], local.claim.claimed_at, true);
+      job.status = 'in_progress';
+      if (Object.prototype.hasOwnProperty.call(STATE_META, local.status) && local.status !== 'unclaimed') job.status = local.status;
+      job.reason = typeof local.reason === 'string' ? local.reason : '';
+      if (FINAL.includes(job.status) && Number.isFinite(local.doneAt)) job.doneAt = local.doneAt;
+      persistDemoClaim(job);
+    }
+    if (job.status === 'unclaimed') return false;
     // Install custom progress labels before rendering hydrated applications.
     for (const item of data.customStatuses || []) {
       if (item?.key?.startsWith('custom:') && typeof item.label === 'string') STATE_META[item.key] = [item.label, ''];
     }
     for (const key of jobTabStateKeys) if (Object.prototype.hasOwnProperty.call(data, key)) state[key] = data[key];
+    hydrateOriginalPostLinks();
+    state.opsJobFeedback = normalizeOpsJobFeedback(state.opsJobFeedback);
+    persistOpsJobFeedback();
     authenticatedSession = makeDemoSession(context.userId);
     sessionWrite(DEMO_SESSION_KEY, context.userId);
     state.viewingAs = context.viewingAs;
     state.jobId = request.id;
     // Structured cloning removes Object.freeze; restore canonical claim records.
-    demoClaimRecords.clear();
     for (const app of state.applications) {
       if (!app.claimRecord || !knownUser(app.claimRecord.claimed_by)) continue;
       setClaimRecord(app, userDirectory[app.claimRecord.claimed_by], app.claimRecord.claimed_at, !!app.claimedInDemoSession);
@@ -1362,16 +1751,17 @@
   }
 
   function route() {
+    closeOriginalPostEditor();
     closeJobFeedback();
     closeCustomCVs();
     closeRecruiterEmail();
     const h = location.hash;
     const requestedJob = parseJobHash(h);
     const job = requestedJob ? findApplication(requestedJob.id) : null;
-    const jobOk = job && job.decision === 'ACCEPTED' && job.status !== 'unclaimed' && visibleClients().some((c) => c.id === job.clientId);
+    const jobOk = job && isClientApproved(job) && job.status !== 'unclaimed' && visibleClients().some((c) => c.id === job.clientId);
     if (jobOk) state.jobId = job.id;
     const v = h.slice(1);
-    state.view = jobOk ? 'job' : ['queues', 'bank', 'notifications', 'reports', 'guide', 'settings'].includes(v) ? v : v === 'access' && isAuthenticatedAdmin() ? 'access' : 'overview';
+    state.view = jobOk ? 'job' : requestedJob ? 'queues' : ['queues', 'bank', 'notifications', 'reports', 'guide', 'settings'].includes(v) ? v : v === 'access' && isAuthenticatedAdmin() ? 'access' : 'overview';
     window.scrollTo(0, 0);
     if (!state.sidebarPinned && state.drawerOpen) state.drawerOpen = false;
     syncSidebar();
@@ -1385,12 +1775,18 @@
   }
 
   function exportCsv() {
-    const header = 'Delegated,Company,Title,Location,Mode,Match,Status,Source,State';
+    const header = 'Delegated,Company,Title,Location,Mode,Match,Status,Source,State,Client decision';
     const jobs = getFilteredJobs();
+    const csvCell = value => {
+      let text = String(value ?? '');
+      if (/^[=+@\-\t\r]/.test(text)) text = "'" + text;
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
     const lines = jobs.map((app) => [
-      dayToLabel(app.day), app.company, `"${app.title}"`, `"${app.location}"`, app.workMode,
-      `${app.match}%`, `"${STATE_META[app.status][0].replace(/"/g, '""')}"`, app.source, app.status,
-    ].join(','));
+      dayToLabel(app.day), app.company, app.title, app.location, app.workMode,
+      Number.isFinite(app.match) ? `${app.match}%` : 'Not assessed', STATE_META[app.status][0], app.source, app.status,
+      currentClientApproval(app)?.source === 'demo_fixture' ? 'APPROVED (DEMO)' : currentClientApproval(app)?.status
+    ].map(csvCell).join(','));
     const csv = [header, ...lines].join('\n');
     const blocked = () => showToast('Clipboard is blocked in this view');
 
@@ -1427,7 +1823,7 @@
     if (app.status === 'unclaimed' || FINAL.includes(app.status)) return statusBadge(app.status);
     const [label, tone] = STATE_META[app.status];
     return `<div class="sc" data-action="status-cell">
-      <input class="sc-in ${tone}" type="text" maxlength="${STATUS_MAX_LENGTH}" value="${escapeHtml(label)}" data-status-id="${app.id}" autocomplete="off" spellcheck="false" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="status-pop" aria-label="Status for ${escapeHtml(app.company)}: choose or type your own" title="Choose a status or type your own, then press Enter">
+      <input class="sc-in ${tone}" type="text" maxlength="${STATUS_MAX_LENGTH}" value="${escapeHtml(label)}" data-status-id="${app.id}" autocomplete="off" spellcheck="false" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="status-pop" aria-label="Progress for ${escapeHtml(app.company)}: choose or type your own" title="Choose progress or type your own, then press Enter">
       <button class="sc-btn" type="button" tabindex="-1" data-action="status-toggle" data-id="${app.id}" aria-label="Show status options">${icon('chev')}</button>
     </div>`;
   }
@@ -1516,7 +1912,7 @@
   }
 
   function applyStatusOption(app, opt, navigate) {
-    if (!app || app.status === 'unclaimed' || FINAL.includes(app.status)) return false;
+    if (!app || !viewableApp(app.id) || !isClientApproved(app) || app.status === 'unclaimed' || FINAL.includes(app.status)) return false;
     let reason = opt.reason || '';
     if (opt.st === app.status && reason === (app.reason || '')) return false;
     if ((opt.evidence || NEEDS_EVIDENCE.includes(opt.st)) && !app.evidence.some(e => e.blob instanceof Blob)) {
@@ -1596,22 +1992,84 @@
     if (!applyStatusText(app, text, false) && input.isConnected) input.value = STATE_META[app.status][0];
   }
 
-  // A flag only opens the received messages, never a composer or a status-changing action.
+  // Saved local notes are distinct from incoming client feedback and never change job progress.
+  let activeJobFeedback = null;
+
+  function normalizeOpsJobFeedback(records) {
+    if (!Array.isArray(records)) return [];
+    return records.flatMap(record => {
+      const app = record && findApplication(record.appId);
+      if (!app || !isClientApproved(app) || app.clientId !== record.clientId ||
+          app.company !== record.company || app.title !== record.title ||
+          !knownUser(record.authorId) || typeof record.text !== 'string' ||
+          !record.text.trim() || record.text.length > JOB_FEEDBACK_MAX ||
+          !Number.isFinite(record.savedAt) || record.savedAt <= 0) return [];
+      return [{appId: app.id, clientId: app.clientId, company: app.company, title: app.title,
+        authorId: record.authorId, authorName: userDirectory[record.authorId].name,
+        text: record.text, savedAt: record.savedAt}];
+    });
+  }
+
+  function restoreOpsJobFeedback() {
+    try { state.opsJobFeedback = normalizeOpsJobFeedback(JSON.parse(sessionRead(DEMO_JOB_FEEDBACK_KEY) || '[]')); }
+    catch (_) { state.opsJobFeedback = []; }
+  }
+
+  function persistOpsJobFeedback() {
+    return sessionWrite(DEMO_JOB_FEEDBACK_KEY, JSON.stringify(state.opsJobFeedback));
+  }
+
+  function renderSavedJobFeedback(app) {
+    const notes = savedJobFeedback(app).slice().reverse();
+    $('job-feedback-saved').innerHTML = notes.length ? `<div class="job-feedback-received"><h3>Saved Ops feedback</h3><span class="b">${notes.length} note${notes.length === 1 ? '' : 's'}</span></div>${notes.map(note => `<article class="job-feedback-message"><div class="job-feedback-message-header"><strong>${escapeHtml(note.authorName)} (Ops)</strong><small>${escapeHtml(new Date(note.savedAt).toLocaleString('en-US', {month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'}))}</small></div><p>${escapeHtml(note.text)}</p></article>`).join('')}` : '';
+  }
+
+  function updateJobFeedbackComposer() {
+    const text = $('job-feedback-text').value;
+    $('job-feedback-count').textContent = Math.max(0, JOB_FEEDBACK_MAX - text.length).toLocaleString('en-US') + ' characters left';
+    $('job-feedback-save').disabled = !text.trim() || text.length > JOB_FEEDBACK_MAX;
+  }
+
+  function saveJobFeedback() {
+    const actor = authenticatedUser();
+    const app = activeJobFeedback && actor.id === activeJobFeedback.actorId &&
+      visibleApps().find(a => a.id === activeJobFeedback.appId && a.clientId === activeJobFeedback.clientId);
+    const text = $('job-feedback-text').value.trim();
+    if (!app || !$('job-feedback-dialog').open || !text || text.length > JOB_FEEDBACK_MAX) return false;
+    state.opsJobFeedback.push({appId: app.id, clientId: app.clientId, company: app.company, title: app.title,
+      authorId: actor.id, authorName: actor.name, text, savedAt: Date.now()});
+    const stored = persistOpsJobFeedback();
+    log(app, 'Saved Ops feedback');
+    $('job-feedback-text').value = '';
+    updateJobFeedbackComposer();
+    renderSavedJobFeedback(app);
+    render();
+    $('job-feedback-save-status').textContent = stored ? 'Feedback saved' : 'Saved for this page only';
+    return true;
+  }
+
+  // A flag opens received feedback and a separate local feedback composer.
   function openJobFeedback(app) {
     if (!app || !visibleApps().some((a) => a.id === app.id)) return;
     closeStatusPop();
     const client = findClient(app.clientId);
+    activeJobFeedback = {appId: app.id, clientId: app.clientId, actorId: authenticatedUser().id};
     $('job-feedback-context').textContent = `${app.company} — ${app.title}`;
     $('job-feedback-description').textContent = `Feedback received from ${client.name} for this specific job.`;
     const items = jobFeedback(app);
     $('job-feedback-received').innerHTML = items.length
       ? `<div class="job-feedback-received"><h3>Received feedback</h3><span class="b warn">${items.length} message${items.length === 1 ? '' : 's'}</span></div>${items.map((f) => `<article class="job-feedback-message"><div class="job-feedback-message-header"><strong>${escapeHtml(client.name)}</strong><small>${escapeHtml(f.receivedAt || 'Date unavailable')}</small></div><p>${escapeHtml(f.text)}</p>${f.demo ? '<span class="job-feedback-demo-label">Demo feedback</span>' : ''}</article>`).join('')}`
       : `<div class="job-feedback-empty">${icon('flag')}<strong>No client feedback received</strong>There are no feedback messages for this job yet.</div>`;
-    $('job-feedback-dialog').showModal();
+    renderSavedJobFeedback(app);
+    $('job-feedback-text').value = '';
+    $('job-feedback-save-status').textContent = '';
+    updateJobFeedbackComposer();
+    if (!$('job-feedback-dialog').open) $('job-feedback-dialog').showModal();
     $('job-feedback-dialog').querySelector('.job-feedback-close').focus();
   }
 
   function closeJobFeedback() {
+    activeJobFeedback = null;
     const dialog = $('job-feedback-dialog');
     if (dialog.open) dialog.close();
   }
@@ -1628,7 +2086,7 @@
       [12, 'F1', 'Company: ' + app.company, 655],
       [12, 'F1', 'Location: ' + app.location + ' / ' + app.workMode, 631],
       [12, 'F1', 'Persona: ' + app.role, 607],
-      [12, 'F1', 'Base ATS: ' + (app.match - 18) + ' | Tailored ATS: ' + app.match, 583],
+      [12, 'F1', Number.isFinite(app.match) && Number.isFinite(getBaseCvScore(app)) ? 'Base ATS: ' + getBaseCvScore(app) + ' | Tailored ATS: ' + app.match : 'ATS: Not assessed - genuine CV required', 583],
       [12, 'F1', 'Pipeline date: ' + dayToIso(app.day), 559],
       [12, 'F2', 'Resume content unavailable', 511],
       [11, 'F1', 'This demo contains only job and client metadata.', 487],
@@ -1678,7 +2136,7 @@
       @media(max-width:600px){main{margin:12px;padding:20px}dl{grid-template-columns:1fr;gap:4px}dd{margin-bottom:12px}}
       <\/style><\/head><body><header><div><strong>interviewSurge</strong><small>Custom CV library</small></div><a class="download" href="${pdfUrl}" download="${escapeHtml(filename)}">Download demo PDF ↓</a></header>
       <main><span class="demo">Demo CV preview</span><h1>${escapeHtml(client.name)}</h1><p>${escapeHtml(app.title)} · ${escapeHtml(app.company)}</p>
-      <dl><dt>Target job</dt><dd>${escapeHtml(app.title)}</dd><dt>Company</dt><dd>${escapeHtml(app.company)}</dd><dt>Location</dt><dd>${escapeHtml(app.location)} · ${escapeHtml(app.workMode)}</dd><dt>Persona</dt><dd>${escapeHtml(app.role)}</dd><dt>ATS score</dt><dd>${app.match - 18} → ${app.match} (+18)</dd><dt>Pipeline date</dt><dd>${dayToIso(app.day)}</dd></dl>
+      <dl><dt>Target job</dt><dd>${escapeHtml(app.title)}</dd><dt>Company</dt><dd>${escapeHtml(app.company)}</dd><dt>Location</dt><dd>${escapeHtml(app.location)} · ${escapeHtml(app.workMode)}</dd><dt>Persona</dt><dd>${escapeHtml(app.role)}</dd><dt>ATS score</dt><dd>${Number.isFinite(app.match) && Number.isFinite(getBaseCvScore(app)) ? `${getBaseCvScore(app)} → ${app.match}` : 'Not assessed — genuine CV required'}</dd><dt>Pipeline date</dt><dd>${dayToIso(app.day)}</dd></dl>
       <div class="notice"><h2 style="margin:0 0 6px">Résumé content unavailable</h2><p>This demo document contains only existing job and client information. The actual custom CV will appear when the CV database is connected.</p><p>Not an application-ready résumé.</p></div></main><\/body><\/html>`;
     const previewUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     const document = { app, filename, pdfUrl, previewUrl };
@@ -1757,7 +2215,7 @@
   function evidenceDB() {
     if (!evidenceDbPromise) evidenceDbPromise = new Promise((resolve, reject) => {
       try {
-        const req = indexedDB.open('InterviewSurgeOpsEvidenceFilesV1', 1);
+        const req = indexedDB.open(DEMO_APPROVAL_MODE ? 'InterviewSurgeOpsEvidenceFilesV1' : 'InterviewSurgeOpsClientFeedEvidenceFilesV1', 1);
         req.onupgradeneeded = () => req.result.createObjectStore('files', { keyPath: 'key' });
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
@@ -1845,15 +2303,161 @@
   }
 
 
+  // The Original post action and the email resolve the same job-specific URL.
+  // Missing demo URLs are supplied by the user; no job URL is guessed.
+  let originalPostEdit = null;
+
+  function validOriginalPostUrl(value) {
+    if (typeof value !== 'string') return '';
+    const url = value.trim();
+    if (!url || /\s/.test(url)) return '';
+    try {
+      const parsed = new URL(url);
+      return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname && !parsed.username && !parsed.password ? url : '';
+    } catch (_) { return ''; }
+  }
+
+  function readOriginalPostLinks() {
+    const parse = value => {
+      try { const records = JSON.parse(value || '{}'); return records && typeof records === 'object' && !Array.isArray(records) ? records : {}; }
+      catch (_) { return {}; }
+    };
+    const session = parse(sessionRead(DEMO_ORIGINAL_POST_KEY));
+    try { return {...session, ...parse(window.localStorage.getItem(DEMO_ORIGINAL_POST_KEY))}; }
+    catch (_) { return session; }
+  }
+
+  function originalPostUrlFor(app) {
+    if (!app) return '';
+    const record = readOriginalPostLinks()[String(app.id)];
+    const saved = record && record.clientId === app.clientId && record.company === app.company && record.title === app.title
+      ? validOriginalPostUrl(record.url) : '';
+    return saved || [app.originalPostUrl, app.jobUrl, app.postingUrl].map(validOriginalPostUrl).find(Boolean) || '';
+  }
+
+  function rememberOriginalPostUrl(app, url) {
+    app.originalPostUrl = url;
+    const records = readOriginalPostLinks();
+    records[String(app.id)] = {clientId: app.clientId, company: app.company, title: app.title, url};
+    const data = JSON.stringify(records);
+    const inSession = sessionWrite(DEMO_ORIGINAL_POST_KEY, data);
+    try { window.localStorage.setItem(DEMO_ORIGINAL_POST_KEY, data); return true; }
+    catch (_) { return inSession; }
+  }
+
+  function hydrateOriginalPostLinks() {
+    for (const app of state.applications) {
+      const url = originalPostUrlFor(app);
+      if (url) app.originalPostUrl = url;
+    }
+  }
+
+  function updateOriginalPostEditor() {
+    const input = $('original-post-url'), url = validOriginalPostUrl(input.value);
+    $('original-post-save').disabled = !url;
+    input.setAttribute('aria-invalid', input.value.trim() && !url ? 'true' : 'false');
+    $('original-post-error').textContent = input.value.trim() && !url ? 'Enter a valid full http or https job posting URL.' : '';
+    return url;
+  }
+
+  function openOriginalPostEditor(app) {
+    if (!app || !viewableApp(app.id) || app.status === 'unclaimed') return false;
+    originalPostEdit = {appId: app.id, clientId: app.clientId, actorId: authenticatedUser().id};
+    $('original-post-context').textContent = app.company + ' — ' + app.title;
+    $('original-post-url').value = originalPostUrlFor(app);
+    updateOriginalPostEditor();
+    if (!$('original-post-dialog').open) $('original-post-dialog').showModal();
+    $('original-post-url').focus();
+    return true;
+  }
+
+  function closeOriginalPostEditor() {
+    originalPostEdit = null;
+    const dialog = $('original-post-dialog');
+    if (dialog.open) dialog.close();
+  }
+
+  function saveOriginalPostEditor() {
+    const editing = originalPostEdit;
+    const app = editing && editing.actorId === authenticatedUser().id && viewableApp(editing.appId);
+    const url = updateOriginalPostEditor();
+    if (!app || app.clientId !== editing.clientId || app.status === 'unclaimed' || !url || !$('original-post-dialog').open) return false;
+    const saved = rememberOriginalPostUrl(app, url);
+    log(app, 'Saved original job posting link');
+    closeOriginalPostEditor();
+    // Preserve the existing email body edits, replacing only the job-posting line.
+    if (recruiterEmailAppId === app.id && $('recruiter-email-dialog').open) {
+      syncRecruiterOriginalPost(app, true);
+      $('recruiter-email-status').textContent = saved ? 'Original job link added to email.' : 'Original job link added for this page only.';
+    } else {
+      render();
+      showToast(saved ? 'Original post link saved. Click View post to open it.' : 'Original post link saved for this page only.');
+    }
+    return true;
+  }
+
+  function openOriginalPost(id) {
+    const app = viewableApp(id);
+    if (!app || app.status === 'unclaimed') return false;
+    const url = originalPostUrlFor(app);
+    if (!url) return openOriginalPostEditor(app);
+    // Open the exact URL with no opener relationship to the external site.
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+
+  function withOriginalPost(body, app) {
+    const url = originalPostUrlFor(app);
+    const text = String(body ?? '').replace(/^[ \t]*Job posting:[^\r\n]*(?:\r?\n)?/gmi, '').trimEnd();
+    return url ? text + (text ? '\n\n' : '') + 'Job posting: ' + url : text;
+  }
+
+  function syncRecruiterOriginalPost(app, updateBody = false) {
+    $('recruiter-original-post-missing').hidden = !!originalPostUrlFor(app);
+    if (updateBody) {
+      const body = $('recruiter-email-body');
+      body.value = withOriginalPost(body.value, app);
+      updateRecruiterEmail();
+    }
+  }
+
   // Email compose state is scoped to the currently selected job.
   let recruiterEmailAppId = null;
+  // Compose the role-specific outreach template from the selected job and client.
+  // Unknown recruiter names, experience details and posting URLs must not be invented.
   function recruiterEmailDraft(app) {
     const client = findClient(app.clientId);
     const edited = state.preview[app.id];
+    const answer = label => {
+      const row = (state.qa[client.id] || []).find(([question]) => questionKey(question) === questionKey(label));
+      const value = row && hasQAAnswer(row[1]) ? String(row[1]).trim() : '';
+      return /^(?:n\/?a|none|unknown|not available|not provided|not applicable|pending)$/i.test(value) ? '' : value;
+    };
+    const years = answer('Total years of relevant experience');
+    const employer = answer('Current / most recent company');
+    const recentTitle = answer('Current / most recent job title');
+    const highlights = [];
+    if (/^\d+(?:\.\d+)?\+?$/.test(years)) highlights.push(`I have ${years} ${years === '1' ? 'year' : 'years'} of relevant experience.`);
+    else if (/^(?:(?:more than|over|approximately|about)\s+)?\d+(?:\.\d+)?\+?\s*(?:years?|yrs?\.?)$/i.test(years)) highlights.push(`I have ${years.replace(/\.$/, '')} of relevant experience.`);
+    if (recentTitle && employer) highlights.push(`My recent experience includes working as ${recentTitle} at ${employer}.`);
+    else if (recentTitle) highlights.push(`My background includes experience as ${recentTitle}.`);
+    else if (employer) highlights.push(`My professional experience includes work at ${employer}.`);
+    const background = highlights.length
+      ? `${highlights.join(' ')} I would welcome the opportunity to discuss how my experience aligns with the role's requirements.`
+      : 'I would welcome the opportunity to discuss how my background and skills align with the requirements and how I could contribute to your team.';
+    const recruiterName = typeof app.recruiterName === 'string' ? app.recruiterName.trim() : '';
+    const greeting = recruiterName ? `Hi ${recruiterName},` : 'Hi there,';
+    const body = [
+      greeting,
+      `I’m reaching out regarding the ${app.title} role at ${app.company}. ${background}`,
+      'Could you forward this message to the recruiter responsible for this role, or point me to whoever owns this req? I would appreciate the help.',
+      "I've attached my CV for this role.",
+      `Best regards,\n${client.name}`,
+    ].join('\n\n');
     return {
       to: app.recruiterEmail,
-      subject: edited?.subject ?? `${app.title} at ${app.company}: introduction from ${client.name}`,
-      body: edited?.body ?? `Hi Jordan,\n\nI recently applied for the ${app.title} role and wanted to introduce myself directly. My attached CV is tailored to the role, with a focus on ${app.role}.\n\nBest regards,\n${client.name}`,
+      subject: edited?.subject ?? `${app.title} role at ${app.company}`,
+      body: withOriginalPost(edited?.body ?? body, app),
     };
   }
 
@@ -2110,6 +2714,7 @@
     $('recruiter-email-to').textContent = draft.to;
     $('recruiter-email-subject').value = draft.subject;
     $('recruiter-email-body').value = draft.body;
+    syncRecruiterOriginalPost(app);
     $('recruiter-email-download').href = doc.pdfUrl;
     $('recruiter-email-download').download = doc.filename;
     refreshAttachedDraft(app, draft, doc);
@@ -2132,6 +2737,7 @@
       body: $('recruiter-email-body').value,
     };
     const draft = recruiterEmailDraft(app);
+    syncRecruiterOriginalPost(app);
     refreshAttachedDraft(app, draft);
     $('recruiter-email-status').textContent = '';
   }
@@ -2189,6 +2795,7 @@
     'close-custom-cvs'() { closeCustomCVs(); },
     'open-job-feedback'(el) { openJobFeedback(findApplication(el.dataset.id)); },
     'close-job-feedback'() { closeJobFeedback(); },
+    'save-job-feedback'() { saveJobFeedback(); },
     'open-client'(el) {
       state.filters = createFilters(el.dataset.id);
       showToast(`Opening queue for ${findClient(el.dataset.id).name}`);
@@ -2218,11 +2825,15 @@
       if (opened) opened.opener = null;
       else showToast('Allow pop-ups or use the Custom CV view link.', true);
     },
-    post(el) {
-      noData(`The original job post for ${findApplication(el.dataset.id).company} could not be opened`);
+    post(el) { openOriginalPost(el.dataset.id); },
+    'add-recruiter-post-link'() {
+      const app = recruiterEmailAppId === null ? null : viewableApp(recruiterEmailAppId);
+      if (canOpsOutreach(app)) openOriginalPostEditor(app);
     },
+    'close-original-post'() { closeOriginalPostEditor(); },
+    'save-original-post'() { saveOriginalPostEditor(); },
     proof(el) {
-      noData(`The proof screenshot for ${findApplication(el.dataset.id).company} could not be loaded`);
+      const a = viewableApp(el.dataset.id); if (a) noData(`The proof screenshot for ${a.company} could not be loaded`);
     },
     'date-shortcut'(el) {
       const { value } = el.dataset;
@@ -2244,12 +2855,20 @@
     'status-pick'(el) { pickStatusItem(Number(el.dataset.i)); },
     'open-job-tab'(el) { openJobNewTab(el.dataset.id); },
     'open-job'(el) {
-      const a = findApplication(el.dataset.id);
+      const a = viewableApp(el.dataset.id);
+      if (!a) return showToast('Client approval is no longer available.', true);
       if (a.status === 'unclaimed') return showToast('Claim this job to unlock its details');
       location.hash = `job/${a.id}`;
     },
     back: openQueues,
-    claim(el) { claimJob(el.dataset.id); },
+    'refresh-approvals'() { refreshClientApprovals().then(ok => showToast(ok ? 'Client approvals refreshed' : 'Client approval source is not available', !ok)); },
+    claim(el) {
+      const id = el.dataset.id;
+      refreshClientApprovals().then(ok => {
+        if (ok) claimJob(id);
+        else showToast('Cannot claim: current client approval could not be confirmed.', true);
+      });
+    },
     'send-gmail'(el) { openRecruiterEmail(findApplication(el.dataset.id)); },
     basecv() { noData('The base CV could not be loaded'); },
     'goto-profile'(el) {
@@ -2292,6 +2911,7 @@
       render();
     },
     'send-feedback'(el) {
+      if (el.dataset.app !== '' && !viewableApp(el.dataset.app)) return showToast('Client approval is no longer available.', true);
       const text = $('fb-text').value.trim();
       if (!text) return showToast('Write a message first');
       state.feedback.unshift({ clientId: el.dataset.client, appId: el.dataset.app === '' ? null : Number(el.dataset.app), type: $('fb-type').value, text, t: stamp(), by: roleName(), reply: null });
@@ -2337,9 +2957,41 @@
     clickActions[el.dataset.action]?.(el);
   }
 
+  function updateTrackerMinimum(input, report = false) {
+    const key = input.id === 'min-base-score-filter' ? 'minBaseScore' : 'minSalaryK';
+    const number = input.value === '' ? 0 : Number(input.value);
+    const maximum = key === 'minBaseScore' ? 100 : Number.MAX_VALUE / 1000;
+    const valid = !input.validity.badInput && Number.isFinite(number) && number >= 0 && number <= maximum;
+    input.setAttribute('aria-invalid', valid ? 'false' : 'true');
+    input.setCustomValidity(valid ? '' : key === 'minBaseScore' ? 'Enter a score from 0 to 100.' : 'Enter a non-negative salary in thousands of dollars.');
+    if (!valid) {
+      if (report) input.reportValidity();
+      return false;
+    }
+    if (state.filters[key] === input.value) return true;
+    state.filters[key] = input.value;
+    // Only replace the results so the user's cursor stays in the number field.
+    const results = $('tracker-results');
+    if (results) {
+      closeStatusPop();
+      const oldScroll = results.querySelector('.tw')?.scrollLeft || 0;
+      results.innerHTML = renderTrackerResults();
+      const newScroll = results.querySelector('.tw');
+      if (newScroll) newScroll.scrollLeft = oldScroll;
+    }
+    return true;
+  }
+
   function onInput(event) {
     const { id, value } = event.target;
-    if (id === 'recruiter-email-subject' || id === 'recruiter-email-body') {
+    if (id === 'original-post-url') {
+      updateOriginalPostEditor();
+    } else if (id === 'min-base-score-filter' || id === 'min-salary-filter') {
+      updateTrackerMinimum(event.target);
+    } else if (id === 'job-feedback-text') {
+      $('job-feedback-save-status').textContent = '';
+      updateJobFeedbackComposer();
+    } else if (id === 'recruiter-email-subject' || id === 'recruiter-email-body') {
       updateRecruiterEmail();
     } else if (id === 'job-search') {
       state.filters.search = value;
@@ -2359,12 +3011,27 @@
   function onChange(event) {
     const { target } = event;
 
-    if (target.id === 'tracker-evidence-input') {
+    if (target.id === 'min-base-score-filter' || target.id === 'min-salary-filter') {
+      updateTrackerMinimum(target, true);
+    } else if (target.id === 'tracker-evidence-input') {
       receiveEvidence(target);
     } else if (target.id === 'role-select') {
       setViewingAs(target.value);
     } else if (target.id === 'progress-filter') {
+      if (!progressFilterOptions().some(([key]) => key === target.value)) return;
       state.filters.progress = target.value;
+      render();
+    } else if (target.id === 'match-strength-filter') {
+      state.filters.matchStrength = target.value;
+      render();
+    } else if (target.id === 'recruiter-filter') {
+      state.filters.recruiter = target.value;
+      render();
+    } else if (target.id === 'company-filter') {
+      state.filters.company = target.value;
+      render();
+    } else if (target.id === 'application-type-filter') {
+      state.filters.applicationType = target.value;
       render();
     } else if (target.id === 'date-filter') {
       state.filters.date = target.value;
@@ -2398,6 +3065,7 @@
   }
 
   function onKeydown(event) {
+    if (event.target.id === 'original-post-url' && event.key === 'Enter') { event.preventDefault(); saveOriginalPostEditor(); return; }
     if (event.target.dataset && event.target.dataset.statusId !== undefined) { onStatusKeydown(event); return; }
     if (event.key === 'Escape' && state.drawerOpen && !state.sidebarPinned) {
       state.drawerOpen = false;
@@ -2422,15 +3090,7 @@
       el.innerHTML = icon(el.dataset.icon);
     });
 
-    state.applications = seedApplications();
-    restoreDemoClaims();
-    // Explicitly marked mock feedback to demonstrate both filled and empty flag states.
-    const sampleApp = state.applications.find((a) => a.clientId === 'sk' && a.decision === 'ACCEPTED' && a.status === 'link_issue');
-    if (sampleApp) state.clientJobFeedback = [{
-      clientId: sampleApp.clientId, appId: sampleApp.id,
-      text: 'The application link is not opening for me. Please check the original posting before proceeding.',
-      receivedAt: `${dayToLabel(sampleApp.day)}, 10:30 AM`, demo: true,
-    }];
+    await refreshClientApprovals(false);
     CLIENTS.forEach((c) => { state.qa[c.id] = createClientQuestionBank(c); });
     const requestedJob = parseJobHash();
     let handoffFailed = false;
@@ -2455,6 +3115,7 @@
     }
     syncIdentityUI();
 
+    $('original-post-dialog').addEventListener('cancel', event => { event.preventDefault(); closeOriginalPostEditor(); });
     $('job-feedback-dialog').addEventListener('cancel', closeJobFeedback);
     $('recruiter-email-dialog').addEventListener('cancel', (event) => { event.preventDefault(); closeRecruiterEmail(true); });
     document.addEventListener('click', onClick);
@@ -2483,11 +3144,30 @@
     window.addEventListener('resize', followStatusInput);
     window.addEventListener('resize', onResize);
     window.addEventListener('hashchange', route);
+    window.addEventListener('focus', () => { refreshClientApprovals(); restoreEvidence(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshClientApprovals(); });
+    window.addEventListener('offline', () => {
+      if (!DEMO_APPROVAL_MODE && clearApprovalSnapshot('unavailable')) repaintApprovals();
+    });
+    window.addEventListener('online', () => refreshClientApprovals());
+    setInterval(() => refreshClientApprovals(), APPROVAL_POLL_MS);
+    // Timer throttling or an indefinitely suspended tab must not expose stale approvals.
+    setInterval(() => {
+      if (state.approvalSync.status === 'ready' && Date.now() - state.approvalSync.lastSuccess > APPROVAL_MAX_AGE_MS) {
+        if (clearApprovalSnapshot('unavailable')) repaintApprovals();
+      }
+    }, 1000);
     window.addEventListener('message', handleJobTabRequest);
+    window.addEventListener('storage', event => {
+      if (event.key !== DEMO_ORIGINAL_POST_KEY) return;
+      hydrateOriginalPostLinks();
+      const app = recruiterEmailAppId === null ? null : viewableApp(recruiterEmailAppId);
+      if (app && $('recruiter-email-dialog').open && canOpsOutreach(app)) syncRecruiterOriginalPost(app, true);
+    });
 
     route();
     restoreEvidence();
-    if (handoffFailed) showToast('Could not transfer the selected job. Return to the original Tracker and click Open again.', true);
+    if (handoffFailed) showToast('Job unavailable or approval could not be confirmed. Return to the Tracker.', true);
   }
 
   init();
