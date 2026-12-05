@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>InterviewSurge Ops Control Center</title>
+  <!-- Demo showcase: sample approvals are isolated from the live approval feed.
+       For production, change mode to live and configure the actual authenticated
+       same-origin client approval endpoint. A nonblank endpoint always disables
+       demo mode, including if the endpoint is invalid or unavailable. -->
+  <meta name="interviewsurge-client-approvals-mode" content="demo">
+  <meta name="interviewsurge-client-approvals-endpoint" content="">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -96,9 +102,16 @@
       <p id="job-feedback-context" class="job-feedback-context"></p>
       <p id="job-feedback-description" class="job-feedback-description">Feedback received from the client for this specific job.</p>
       <div id="job-feedback-received"></div>
-      <p class="job-feedback-demo-note">Demo dashboard — live client feedback requires a database connection.</p>
+      <div id="job-feedback-saved"></div>
+      <div class="job-feedback-compose">
+        <label for="job-feedback-text">Add feedback</label>
+        <textarea id="job-feedback-text" maxlength="2000" rows="4" placeholder="Enter feedback about this job…" aria-describedby="job-feedback-count"></textarea>
+        <div class="job-feedback-compose-meta"><span id="job-feedback-count">2,000 characters left</span><span id="job-feedback-save-status" role="status"></span></div>
+      </div>
+      <p class="job-feedback-demo-note">Saved feedback is kept locally in this demo session. Live client feedback requires a database connection.</p>
       <div class="job-feedback-actions">
-        <button class="btn p" type="button" data-action="close-job-feedback">Close</button>
+        <button class="btn" type="button" data-action="close-job-feedback">Close</button>
+        <button class="btn p" id="job-feedback-save" type="button" data-action="save-job-feedback" disabled>Save feedback</button>
       </div>
     </div>
   </dialog>
@@ -126,6 +139,10 @@
       <p class="recruiter-email-recipient">To: <strong id="recruiter-email-to"></strong></p>
       <input id="recruiter-email-subject" class="recruiter-email-subject" type="text" aria-label="Email subject" placeholder="Subject" autocomplete="off">
       <textarea id="recruiter-email-body" class="recruiter-email-message" aria-label="Email message" placeholder="Write your message"></textarea>
+      <div id="recruiter-original-post-missing" hidden>
+        <span>Original job link not recorded.</span>
+        <button class="btn" type="button" data-action="add-recruiter-post-link">Add original post link</button>
+      </div>
       <div class="recruiter-email-attachment" aria-label="Email attachment">
         <div class="recruiter-email-attachment-main">
           <span data-icon="file" class="icon-slot"></span>
@@ -165,6 +182,20 @@
       <div class="demo-login-actions">
         <button class="btn" type="button" data-action="close-demo-login">Cancel</button>
         <button class="btn p" type="button" data-action="switch-demo-login">Switch demo login</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="original-post-dialog" aria-labelledby="original-post-title">
+    <div class="demo-login-body">
+      <h2 class="ct2" id="original-post-title">Original job posting</h2>
+      <p id="original-post-context"></p>
+      <p>Enter the actual posting URL for this specific job. The same link will be used in View post and the recruiter email.</p>
+      <label for="original-post-url">Original job posting URL</label>
+      <input id="original-post-url" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://…" aria-describedby="original-post-error">
+      <p id="original-post-error" role="status"></p>
+      <div class="demo-login-actions">
+        <button class="btn" type="button" data-action="close-original-post">Cancel</button>
+        <button class="btn p" id="original-post-save" type="button" data-action="save-original-post" disabled>Save link</button>
       </div>
     </div>
   </dialog>
