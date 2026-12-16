@@ -21,7 +21,7 @@
 
   <header class="site-header">
     <div class="header-inner">
-        <img class="logo" src="assets/logo.png" alt="interviewSurge">
+        <img class="logo" src="assets/interviewsurge-logo.png" alt="interviewSurge">
     <div class="me">
       <div class="av"><span data-icon="user" class="icon-slot"></span></div>
       <div id="logged-in-identity" title="Current demo session; unchanged by Viewing As">
@@ -61,7 +61,7 @@
           <span class="lk"><span data-icon="users" class="icon-slot"></span>Client Queues</span>
           <span class="ct" id="nav-pending-count">0</span>
         </a>
-        <a href="#bank" id="nav-bank">
+        <a href="#bank" id="nav-bank" hidden>
           <span class="lk"><span data-icon="book" class="icon-slot"></span>Question Bank</span>
         </a>
         <a href="#notifications" id="nav-notifications">
@@ -78,7 +78,7 @@
           <span class="lk"><span data-icon="sliders" class="icon-slot"></span>Profile &amp; Settings</span>
         </a>
         <a href="#access" id="nav-access" hidden>
-          <span class="lk"><span data-icon="shield" class="icon-slot"></span>Access Management</span>
+          <span class="lk"><span data-icon="shield" class="icon-slot"></span>Assignment Management</span>
         </a>
       </nav>
 
@@ -172,10 +172,20 @@
     </div>
   </dialog>
 
+  <dialog id="assignment-dialog" aria-labelledby="assignment-dialog-title">
+    <div class="demo-login-body">
+      <h2 class="ct2" id="assignment-dialog-title">Confirm job assignment</h2>
+      <p>Choose a recipient for all selected jobs, or override the recipient for each job. Client, persona, status and previous history stay unchanged.</p>
+      <label for="assignment-bulk-target">Bulk recipient</label><select id="assignment-bulk-target"></select>
+      <div id="assignment-dialog-jobs" style="margin-top:12px"></div>
+      <label for="assignment-reason">Reason for assignment / reassignment</label><textarea id="assignment-reason" rows="3" maxlength="500" placeholder="e.g. Leave coverage"></textarea>
+      <div class="demo-login-actions"><button class="btn" type="button" data-action="cancel-assignment">Cancel</button><button class="btn p" type="button" data-action="confirm-assignment">Confirm</button></div>
+    </div>
+  </dialog>
   <dialog id="demo-login-dialog" aria-labelledby="demo-login-title">
     <div class="demo-login-body">
       <h2 class="ct2" id="demo-login-title">Switch demo login</h2>
-      <p>Test a different logged-in Ops user. This changes the simulated session only; it is not a real account sign-in. Viewing As is a separate dashboard filter.</p>
+      <p>Supervisor-only demo session tester. Selecting a regular Ops user locks the session to that user. Use a fresh browser session to test another role. This is not a real account sign-in.</p>
       <p>Existing job claims retain their original claimant.</p>
       <label for="demo-login-select">Logged-in user</label>
       <select id="demo-login-select"></select>

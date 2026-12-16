@@ -1,4 +1,3 @@
-
 /**
  * InterviewSurge Ops Control Center
  *
@@ -61,12 +60,12 @@
     sa: 'Growth Mktg / AI Ops',
   };
 
-  const OPS = { sunny: 'Sunny', nivedita: 'Nivedita', rashmita: 'Rashmita' };
+  const OPS = { sunny: 'Sunny (Ops Head)', nivedita: 'Nivedita', rashmita: 'Rashmita' };
   const CLIENT_META = { sk: [1999, 'signed'], mc: [499, 'signed'], er: [199, 'signed'], dk: [499, 'pending'], sa: [1999, 'signed'] }; // [plan $, consent]
   const ATTENTION = ['waiting_client', 'tech_issue', 'link_issue', 'otp_pending', 'other'];
   // State machine: unclaimed -> in_progress -> intermediate states -> submitted | closed (end states, locked)
   const STATE_META = {
-    unclaimed: ['Unclaimed', ''], in_progress: ['In progress', 'warn'], waiting_client: ['Awaiting client', 'warn'],
+    unclaimed: ['Not started', ''], in_progress: ['In progress', 'warn'], waiting_client: ['Awaiting client', 'warn'],
     tech_issue: ['Technical issue', 'bad'], link_issue: ['Inaccessible link', 'bad'], otp_pending: ['OTP / info pending', 'warn'],
     other: ['Other issue', 'bad'], submitted: ['Successfully applied', 'ok'], closed: ['Closed', 'bad'],
   };
@@ -179,7 +178,6 @@
     matchStrength: 'all',
     recruiter: 'all',
     company: 'all',
-    applicationType: 'all',
     minBaseScore: '',
     minSalaryK: '',
     section: 'tracker', // 'tracker' | 'profile' | 'account' | 'info' | 'feedback'
@@ -193,26 +191,32 @@
   // server from the authenticated session (never from a viewing-as field).
   const DEMO_APPROVAL_MODE = document.querySelector('meta[name="interviewsurge-client-approvals-mode"]')?.content?.trim() === 'demo'
     && !document.querySelector('meta[name="interviewsurge-client-approvals-endpoint"]')?.content?.trim();
-  const DEMO_SESSION_KEY = 'interviewSurge.ops.demoSession.v1';
+  const DEMO_SESSION_KEY = 'interviewSurge.ops.assignmentDemoSession.v1';
   // Keep test records separate from any actual approval feed records.
   const DEMO_CLAIMS_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.demoClaims.v1' : 'interviewSurge.ops.clientFeedClaims.v1';
   const DEMO_JOB_FEEDBACK_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.jobFeedback.v1' : 'interviewSurge.ops.clientFeedJobFeedback.v1';
   const DEMO_ORIGINAL_POST_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.originalPostLinks.v1' : 'interviewSurge.ops.clientFeedOriginalPostLinks.v1';
   const JOB_FEEDBACK_MAX = 2000;
   const userDirectory = Object.freeze(Object.fromEntries([...Object.entries(OPS), ['admin', 'Admin']]
-    .map(([id, name]) => [id, Object.freeze({ id, name, role: id === 'admin' ? 'admin' : 'ops' })])));
+    .map(([id, name]) => [id, Object.freeze({ id, name, role: id === 'admin' ? 'admin' : id === 'sunny' ? 'ops_head' : 'ops' })])));
   const knownUser = id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(userDirectory, id);
   const sessionRead = key => { try { return window.sessionStorage.getItem(key); } catch (_) { return null; } };
   const sessionWrite = (key, value) => { try { window.sessionStorage.setItem(key, value); return true; } catch (_) { return false; } };
   function makeDemoSession(id) {
-    const user = knownUser(id) ? userDirectory[id] : userDirectory.sunny;
+    const user = knownUser(id) ? userDirectory[id] : id === 'ops_head' ? userDirectory.sunny : userDirectory.nivedita;
     return Object.freeze({ user, mode: 'demo' });
   }
-  let authenticatedSession = makeDemoSession(sessionRead(DEMO_SESSION_KEY) || 'sunny');
+  let authenticatedSession = makeDemoSession(sessionRead(DEMO_SESSION_KEY) || 'admin');
   const authenticatedUser = () => authenticatedSession.user;
-  const isAuthenticatedAdmin = () => authenticatedUser().role === 'admin';
-  const canViewAs = id => knownUser(id) && (id !== 'admin' || isAuthenticatedAdmin());
-  const viewOptions = () => [...Object.entries(OPS), ...(isAuthenticatedAdmin() ? [['admin', 'Admin']] : [])];
+  const isAuthenticatedAdmin = () => DEMO_APPROVAL_MODE && authenticatedUser().role === 'admin';
+  const canManageAssignments = () => DEMO_APPROVAL_MODE && ['admin', 'ops_head'].includes(authenticatedUser().role);
+  // Sunny has one identity and two view scopes: personal workload and team oversight.
+  const HEAD_TEAM_VIEW = 'ops_head_team';
+  const isSupervisorView = id => id === 'admin' || id === HEAD_TEAM_VIEW;
+  const isOps = id => Object.prototype.hasOwnProperty.call(OPS, id);
+  const viewOwner = id => id;
+  const canViewAs = id => DEMO_APPROVAL_MODE && (id === HEAD_TEAM_VIEW ? authenticatedUser().role === 'ops_head' : knownUser(id) && (id === authenticatedUser().id || (canManageAssignments() && isOps(id))));
+  const viewOptions = () => canManageAssignments() ? [[authenticatedUser().role === 'ops_head' ? HEAD_TEAM_VIEW : 'admin', 'All Ops personnel'], ...Object.entries(OPS)] : [[authenticatedUser().id, authenticatedUser().name]];
 
   const state = {
     applications: [],
@@ -230,12 +234,14 @@
     clientJobFeedback: [], // incoming, job-specific client messages
     opsJobFeedback: [], // manually saved job-specific feedback from logged-in Ops users
     bankClient: '',
+    questionTabClient: '',
     cover: {},
     qaSearch: '',
     settings: { assign: true, blocked: true, client: true, outreach: true },
     outreach: [],
     preview: {},
     customStatuses: [], // user-typed statuses: { key, label }
+    assignmentFilter: 'all',
   };
 
   /* ======================================================================
@@ -263,18 +269,79 @@
     return entry?.app === app ? entry.decision : null;
   }
   const isClientApproved = app => currentClientApproval(app)?.status === 'APPROVED';
-  const visibleClients = () => CLIENTS.filter((c) => state.viewingAs === 'admin' || state.assign[c.id].includes(state.viewingAs));
-  const visibleApps = () => {
-    const ids = new Set(visibleClients().map((c) => c.id));
-    return state.applications.filter((a) => isClientApproved(a) && ids.has(a.clientId));
-  };
+  // Job allocation is independent of client ownership and historical execution metadata.
+  const ALLOCATION_KEY = 'interviewSurge.ops.demoJobAllocation.v1';
+  let allocation = {};
+  const jobKey = app => `${app.clientId}/${app.id}`;
+  function readAllocations() {
+    if (!DEMO_APPROVAL_MODE) return {};
+    try { const x = JSON.parse(localStorage.getItem(ALLOCATION_KEY) || '{}'); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
+    catch (_) { return {}; }
+  }
+  function assignmentOwner(app) {
+    if (!app) return null;
+    const entry = allocation[jobKey(app)];
+    if (entry && entry.company === app.company && entry.title === app.title && entry.role === app.role && isOps(entry.owner)) return entry.owner;
+    // Existing approved demo rows inherit their original client assignment once;
+    // live mode never guesses ownership from client assignment or a claim.
+    return DEMO_APPROVAL_MODE ? (isOps(app.initialOwner) ? app.initialOwner : null) : null;
+  }
+  const assignmentName = app => OPS[assignmentOwner(app)] || 'Unassigned';
+  const allApprovedApps = () => DEMO_APPROVAL_MODE ? state.applications.filter(isClientApproved) : [];
+  const appsForView = id => canViewAs(id) ? allApprovedApps().filter(a => isSupervisorView(id) || assignmentOwner(a) === viewOwner(id)) : [];
+  const visibleApps = () => appsForView(state.viewingAs);
+  const clientVisibleFor = (cid, id) => canViewAs(id) && (isSupervisorView(id) || state.assign[cid]?.includes(viewOwner(id)) || appsForView(id).some(a => a.clientId === cid));
+  const visibleClients = () => CLIENTS.filter(c => clientVisibleFor(c.id, state.viewingAs));
+  const canExecute = app => DEMO_APPROVAL_MODE && isClientApproved(app) && isOps(authenticatedUser().id) && assignmentOwner(app) === authenticatedUser().id;
+  const canHeadClaim = app => DEMO_APPROVAL_MODE && authenticatedUser().role === 'ops_head' && isClientApproved(app) && app.status === 'unclaimed' && !assignmentOwner(app);
+  function refreshAllocations() { allocation = readAllocations(); }
+
+
   const roleName = () => authenticatedUser().name;
-  const log = (app, msg) => state.audit.unshift({
-    t: new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    who: roleName(), whoId: authenticatedUser().id, msg, appId: app ? app.id : null,
-  });
+  // Client-scoped activity ledger. Demo persistence is local to this browser;
+  // the live dashboard needs an authenticated server-side event feed.
+  const ACTIVITY_KEY = 'interviewSurge.ops.demoClientActivity.v1';
+  const activityTime = time => new Date(time).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  let activitySerial = 0;
+  function loadActivity() {
+    if (!DEMO_APPROVAL_MODE) return;
+    let records = [];
+    try { records = JSON.parse(window.localStorage.getItem(ACTIVITY_KEY) || sessionRead(ACTIVITY_KEY) || '[]'); }
+    catch (_) { try { records = JSON.parse(sessionRead(ACTIVITY_KEY) || '[]'); } catch (_) {} }
+    if (!Array.isArray(records)) return;
+    const merged = new Map(state.audit.map(e => [e.eventId, e]));
+    for (const e of records) {
+      if (e && typeof e.eventId === 'string' && CLIENTS.some(c => c.id === e.clientId) &&
+          Number.isFinite(e.at) && typeof e.msg === 'string' && typeof e.who === 'string' &&
+          ['activity', 'notification'].includes(e.kind)) merged.set(e.eventId, e);
+    }
+    state.audit = [...merged.values()].sort((a,b) => b.at - a.at);
+  }
+  function persistActivity() {
+    if (!DEMO_APPROVAL_MODE) return;
+    const data = JSON.stringify(state.audit);
+    try { window.localStorage.setItem(ACTIVITY_KEY, data); }
+    catch (_) { sessionWrite(ACTIVITY_KEY, data); }
+  }
+  function recordActivity(app, msg, clientId = app?.clientId, options = {}) {
+    if (!CLIENTS.some(c => c.id === clientId)) return;
+    loadActivity();
+    const at = options.at || Date.now();
+    const eventId = options.key || (globalThis.crypto?.randomUUID?.() || `${at}-${++activitySerial}-${Math.random()}`);
+    if (state.audit.some(e => e.eventId === eventId)) return;
+    state.audit.unshift({ eventId, at, t: activityTime(at), clientId,
+      who: options.who || roleName(), whoId: options.whoId || authenticatedUser().id,
+      msg: String(msg), appId: app?.id ?? options.appId ?? null,
+      job: app ? `${app.company} — ${app.title}` : '', kind: options.kind || 'activity', tone: options.tone || '',
+      ...(isOps(options.assignedTo) ? { assignedTo: options.assignedTo } : {}),
+      ...(typeof options.progressStatus === 'string' ? { progressStatus: options.progressStatus } : {}) });
+    state.audit.sort((a,b) => b.at - a.at);
+    persistActivity();
+  }
+  const log = (app, msg, clientId = app?.clientId) => recordActivity(app, msg, clientId);
+
   const assigneesHtml = (c) => {
-    const names = state.assign[c.id].map((id) => OPS[id]);
+    const names = [...new Set(visibleApps().filter(a => a.clientId === c.id).map(assignmentOwner).filter(Boolean))].map(id => OPS[id]);
     return names.length ? names.map((n, i) => `<span class="as"><i class="${i ? 'lt' : ''}">${n[0]}</i>${n}</span>`).join('') : '<span class="as">Unassigned</span>';
   };
   const card = (title, body) => `<div class="card pad"><h2 class="ct2">${title}</h2>${body}</div>`;
@@ -293,7 +360,7 @@
   const openFeedback = () => state.feedback.filter((f) => !f.reply && visibleClients().some((c) => c.id === f.clientId));
   const activeApps = () => visibleApps().filter((a) => a.claimedAt && !FINAL.includes(a.status));
   const avgClaimText = () => { const l = activeApps(); return l.length ? ageText(avg(l.map((a) => Date.now() - a.claimedAt))) : '\u2014'; };
-  const oldestText = () => { const u = visibleApps().filter((a) => a.status === 'unclaimed'); return u.length ? `Avg claim age \u2022 oldest unclaimed ${dayToLabel(Math.min(...u.map((a) => a.day)))}` : 'Avg claim age \u2022 queue clear'; };
+  const oldestText = () => { const u = visibleApps().filter((a) => a.status === 'unclaimed'); return u.length ? `Avg work age \u2022 oldest not started ${dayToLabel(Math.min(...u.map((a) => a.day)))}` : 'Avg work age \u2022 queue clear'; };
   const initials = (name) => name.split(' ').map((word) => word[0]).join('');
   const findClient = (id) => CLIENTS.find((client) => client.id === id);
   const findApplication = (id) => state.applications.find((app) => app.id === Number(id));
@@ -343,23 +410,28 @@
 
   const demoClaimRecords = new Map();
   function persistDemoClaim(app) {
-    if (!app.claimedInDemoSession || !app.claimRecord) return;
+    if (!DEMO_APPROVAL_MODE || !app.claimRecord) return;
     demoClaimRecords.set(app.id, {
       jobId: app.id, clientId: app.clientId, company: app.company, title: app.title,
       claim: app.claimRecord, status: app.status, statusLabel: STATE_META[app.status]?.[0],
       reason: app.reason || '', doneAt: app.doneAt || null,
     });
-    sessionWrite(DEMO_CLAIMS_KEY, JSON.stringify([...demoClaimRecords.values()]));
+    try {
+      const old = JSON.parse(localStorage.getItem(DEMO_CLAIMS_KEY) || '[]');
+      const merged = new Map((Array.isArray(old) ? old : []).map(e => [e.jobId, e]));
+      merged.set(app.id, demoClaimRecords.get(app.id));
+      localStorage.setItem(DEMO_CLAIMS_KEY, JSON.stringify([...merged.values()]));
+    } catch (_) { sessionWrite(DEMO_CLAIMS_KEY, JSON.stringify([...demoClaimRecords.values()])); }
   }
 
   function restoreDemoClaims() {
     let saved;
-    try { saved = JSON.parse(sessionRead(DEMO_CLAIMS_KEY) || '[]'); } catch (_) { return; }
+    try { saved = JSON.parse(localStorage.getItem(DEMO_CLAIMS_KEY) || sessionRead(DEMO_CLAIMS_KEY) || '[]'); } catch (_) { return; }
     if (!Array.isArray(saved)) return;
     for (const entry of saved) {
       if (!entry || !entry.claim || !knownUser(entry.claim.claimed_by)) continue;
       const app = findApplication(entry.jobId);
-      if (!app || !isClientApproved(app) || app.status !== 'unclaimed' ||
+      if (!app || !isClientApproved(app) ||
           app.clientId !== entry.clientId || app.company !== entry.company || app.title !== entry.title) continue;
       const user = userDirectory[entry.claim.claimed_by];
       const time = Number(entry.claim.claimed_at);
@@ -373,35 +445,59 @@
       app.status = typeof status === 'string' && status !== 'unclaimed' && Object.prototype.hasOwnProperty.call(STATE_META, status) ? status : 'in_progress';
       app.reason = typeof entry.reason === 'string' ? entry.reason : '';
       if (FINAL.includes(app.status)) app.doneAt = Number(entry.doneAt) || time;
-      persistDemoClaim(app);
+      demoClaimRecords.set(app.id, entry);
     }
   }
 
-  function claimJob(id) {
-    // Display permissions derive from the selected view, but claim attribution
-    // never does. Real deployment must validate both against its server session.
-    const app = visibleApps().find(a => a.id === Number(id));
-    if (!app) { showToast('This job is not available in the current client queue.', true); return false; }
-    if (app.status !== 'unclaimed' || app.claimRecord || app.claimedBy) {
-      showToast('Already claimed by ' + claimantName(app), true);
-      return false;
+  // Starting work never allocates or transfers a job. Only the assigned Ops user can start.
+  function startAssignedJob(id) {
+    refreshAllocations();
+    restoreDemoClaims();
+    const app = findApplication(id);
+    if (!app || !canExecute(app) || app.status !== 'unclaimed') {
+      showToast('Only the assigned Ops person can start this job.', true); return false;
     }
-    const actor = authenticatedUser();
-    if (!actor) { showToast('Sign in before claiming a job.', true); return false; }
-    const now = Date.now();
-    setClaimRecord(app, actor, now, true);
+    setClaimRecord(app, authenticatedUser(), Date.now(), true);
     app.status = 'in_progress';
     persistDemoClaim(app);
-    log(app, 'Claimed job');
-    showToast(`Claimed ${app.company} as ${actor.name}`);
+    log(app, authenticatedUser().role === 'ops_head' ? 'Claimed assigned job and started work' : 'Started assigned job');
     render();
     return true;
   }
 
+
+  // The Head may claim an unallocated approved job for themself. Jobs owned by
+  // another agent must go through the existing confirmed reassignment workflow.
+  async function claimHeadJob(id) {
+    if (authenticatedUser().role !== 'ops_head' || !DEMO_APPROVAL_MODE) return false;
+    const apply = () => {
+      refreshAllocations(); restoreDemoClaims();
+      const app = findApplication(id);
+      if (!canHeadClaim(app)) { render(); showToast('This job is no longer available to claim.', true); return false; }
+      const at = Date.now();
+      const next = {...allocation, [jobKey(app)]: {owner:authenticatedUser().id, company:app.company, title:app.title, role:app.role, previous:null, actor:authenticatedUser().id, at, reason:'Ops Head claimed an unassigned job'}};
+      try { localStorage.setItem(ALLOCATION_KEY, JSON.stringify(next)); } catch (_) { showToast('Browser storage unavailable; no assignment was changed.', true); return false; }
+      allocation = next;
+      recordActivity(app, `Assigned: Unassigned → ${authenticatedUser().name} · Reason: Ops Head claimed an unassigned job`, app.clientId, {at, assignedTo: authenticatedUser().id});
+      setClaimRecord(app, authenticatedUser(), at, true);
+      app.status = 'in_progress';
+      persistDemoClaim(app);
+      recordActivity(app, 'Claimed job and started work', app.clientId, {at});
+      repaintApprovals();
+      showToast('Job claimed successfully');
+      return true;
+    };
+    try { return navigator.locks?.request ? await navigator.locks.request(ALLOCATION_KEY, apply) : apply(); }
+    catch (_) { showToast('Job could not be claimed.', true); return false; }
+  }
+
   function syncIdentityUI() {
-    $('logged-in-name').textContent = authenticatedUser().name;
+    $('logged-in-name').textContent = DEMO_APPROVAL_MODE ? (authenticatedUser().role === 'ops' ? `${authenticatedUser().name} · Ops` : authenticatedUser().name) : 'Sign-in required';
     $('role-select').innerHTML = optionsHtml(viewOptions(), state.viewingAs);
     $('role-select').value = state.viewingAs;
+    $('role-select').disabled = !canManageAssignments();
+    $('demo-login-switch').hidden = !canManageAssignments();
+    $('demo-login-switch').style.display = canManageAssignments() ? '' : 'none';
   }
 
   function resetViewFilters() {
@@ -413,6 +509,7 @@
   function setViewingAs(id) {
     if (!canViewAs(id)) { syncIdentityUI(); return false; }
     if (state.viewingAs === id) return true;
+    questionTabPort?.close(); questionTabPort = null;
     state.viewingAs = id;
     resetViewFilters();
     syncIdentityUI();
@@ -421,7 +518,8 @@
   }
 
   function openDemoLogin() {
-    $('demo-login-select').innerHTML = optionsHtml([...Object.entries(OPS), ['admin', 'Admin']], authenticatedUser().id);
+    if (!canManageAssignments()) return;
+    $('demo-login-select').innerHTML = optionsHtml([['admin', 'Admin'], ...Object.entries(OPS)], authenticatedUser().id);
     $('demo-login-dialog').showModal();
   }
 
@@ -431,10 +529,12 @@
   }
 
   function switchDemoLogin(id) {
-    if (!knownUser(id)) return false;
+    if (!canManageAssignments() || !knownUser(id)) return false;
     if (id !== authenticatedUser().id) {
+      closeAssignmentDialog();
       closeRecruiterEmail();
       resetGmailConnection();
+      questionTabPort?.close(); questionTabPort = null;
       authenticatedSession = makeDemoSession(id);
       sessionWrite(DEMO_SESSION_KEY, id);
       state.viewingAs = id;
@@ -523,7 +623,10 @@
     clientApprovals.clear();
     demoApprovals.clear();
     state.applications = seedDemoApplications();
+    refreshAllocations();
     for (const app of state.applications) {
+      app.initialOwner = app.id === 73897 ? null : (app.claimedBy || state.assign[app.clientId][0] || null); // one unallocated approved demo row for initial assignment
+      app.opsProgressSeed = { owner: app.initialOwner, status: app.status, assignedAt: Date.parse(dayToIso(app.day) + 'T00:00:00Z'), outcomeAt: app.doneAt || app.claimedAt || null };
       demoApprovals.set(app.id, { app, decision: Object.freeze({
         status: 'APPROVED', source: 'demo_fixture', jobId: app.id, clientId: app.clientId, decidedAt: null
       }) });
@@ -704,6 +807,14 @@
       }
       return Promise.resolve(true);
     }
+    // No production identity/assignment API is configured in this standalone file.
+    if (clearApprovalSnapshot('disconnected') && repaint) repaintApprovals();
+    return Promise.resolve(false);
+  }
+
+  // Existing approval fetch retained for future authenticated server integration.
+  // Deliberately not invoked by the standalone demo.
+  function fetchAuthenticatedApprovalSnapshot(repaint = true) {
     if (approvalRequest) return approvalRequest;
     const endpoint = approvalEndpoint();
     if (!endpoint) {
@@ -761,14 +872,12 @@
     const client = visibleClients().find(c => c.id === clientId);
     if (!client || !client.roles[personaIndex]) return [];
     const role = client.roles[personaIndex];
-    return state.applications.filter(app => isClientApproved(app) && app.clientId === client.id && app.role === role);
+    return visibleApps().filter(app => app.clientId === client.id && app.role === role);
   }
 
   function getAvailableCompanies() {
     return [...new Set(getTrackerPersonaJobs().map(app => app.company).filter(Boolean))].sort((a,b) => a.localeCompare(b));
   }
-
-  const applicationTypeFor = app => APPLICATION_TYPE_OPTIONS.some(([value]) => value === app.applicationType) ? app.applicationType : 'not_specified';
 
   // Blank/zero means no lower bound. A salary value is expressed in USD thousands.
   function numericFilterMinimum(value, maximum = Infinity) {
@@ -779,7 +888,7 @@
 
   /** Compose every tracker filter; the same result powers pagination and CSV export. */
   function getFilteredJobs() {
-    const { search, date, progress, matchStrength = 'all', recruiter = 'all', company = 'all', applicationType = 'all',
+    const { search, date, progress, matchStrength = 'all', recruiter = 'all', company = 'all',
       minBaseScore = '', minSalaryK = '' } = state.filters;
     const minBase = numericFilterMinimum(minBaseScore, 100);
     const minSalary = numericFilterMinimum(minSalaryK, Number.MAX_VALUE / 1000) * 1000;
@@ -795,7 +904,6 @@
         (matchStrength === 'all' || matchStrength === getJobMatchStrength(app)) &&
         (recruiter === 'all' || (recruiter === 'available' && hasRecruiterContact(app)) || (recruiter === 'unavailable' && !hasRecruiterContact(app))) &&
         (company === 'all' || company === app.company) &&
-        (applicationType === 'all' || applicationType === applicationTypeFor(app)) &&
         (!minBase || (Number.isFinite(getBaseCvScore(app)) && getBaseCvScore(app) >= minBase)) &&
         (!minSalary || (Number.isFinite(app.minSalary) && app.minSalary >= minSalary)) &&
         matchesDate(app) &&
@@ -815,7 +923,7 @@
    * ==================================================================== */
 
   const KPI_ICONS = {
-    'Awaiting claim': ['clock', ''],
+    'Awaiting start': ['clock', ''],
     'In progress': ['sync', ''],
     'Submitted': ['check', 'ok'],
     'Needs attention': ['warn', 'bad'],
@@ -847,28 +955,96 @@
   }
 
   /** Aggregate sample pipeline records for the assigned clients; never expose individually unapproved jobs. */
+  // Overview-only operational metrics. Current workload follows allocation;
+  // dated trends follow the original recipient/actor, not today's job owner.
+  function overviewOpsEvents(apps) {
+    loadActivity();
+    const byId = new Map(apps.map(a => [a.id, a]));
+    const events = [];
+    const seen = new Set();
+    const add = (type, app, owner, at) => {
+      if (!app || !isOps(owner) || !Number.isFinite(at) || at <= 0 || at > Date.now()) return;
+      const key = JSON.stringify([type, app.id, owner, at]);
+      if (seen.has(key)) return;
+      seen.add(key);
+      events.push({type, id: app.id, owner, at});
+    };
+    const blocked = st => ATTENTION.includes(st) || st === 'closed';
+    // Keep seed snapshots separate from genuine recorded workflow events.
+    for (const app of apps) {
+      const seed = app.opsProgressSeed;
+      if (!seed) continue;
+      add('assigned', app, seed.owner, seed.assignedAt);
+      if (seed.status === 'submitted') add('submitted', app, seed.owner, seed.outcomeAt);
+      if (blocked(seed.status)) add('blocked', app, seed.owner, seed.outcomeAt);
+    }
+    for (const e of state.audit) {
+      if (e.kind !== 'activity' || e.appId === null || e.appId === undefined) continue;
+      const app = byId.get(Number(e.appId));
+      if (!app || app.clientId !== e.clientId) continue;
+      // Backward compatibility with activity recorded before typed event metadata.
+      const assignmentText = /^(?:Assigned|Reassigned): .*? → (.*?) · Reason:/.exec(e.msg);
+      const recipient = isOps(e.assignedTo) ? e.assignedTo : assignmentText && Object.keys(OPS).find(id => OPS[id] === assignmentText[1] || (id === 'sunny' && assignmentText[1] === 'Sunny'));
+      if (recipient) add('assigned', app, recipient, e.at);
+      let st = e.progressStatus;
+      if (!st && e.msg.startsWith('Status: ')) {
+        const label = e.msg.slice(8).split(' — ')[0];
+        st = Object.keys(STATE_META).find(k => STATE_META[k][0] === label) ||
+          ({'Awaiting client response': 'waiting_client', 'OTP / additional info pending': 'otp_pending', 'Closed: Job expired': 'closed', 'Closed: Unable to apply': 'closed'})[label];
+        // Older closed-state choices may use the specific closing reason as label.
+        if (!st && app.status === 'closed' && app.doneAt && Math.abs(app.doneAt - e.at) < 1000) st = 'closed';
+      }
+      if (st === 'submitted') add('submitted', app, e.whoId, e.at);
+      if (blocked(st)) add('blocked', app, e.whoId, e.at);
+    }
+    // Recover the latest allocation if an older browser saved it without an audit event.
+    for (const app of apps) {
+      const allocationEntry = allocation[jobKey(app)];
+      if (allocationEntry && allocationEntry.owner === assignmentOwner(app)) {
+        add('assigned', app, allocationEntry.owner, allocationEntry.at);
+      }
+      // Recover terminal timestamps only if there is no recorded terminal event.
+      // Final jobs cannot be reassigned, so their current owner is a safe fallback.
+      if (app.status === 'submitted' && app.doneAt && !events.some(e => e.id === app.id && e.type === 'submitted')) {
+        add('submitted', app, assignmentOwner(app), app.doneAt);
+      }
+      if (app.status === 'closed' && app.doneAt && !events.some(e => e.id === app.id && e.type === 'blocked' && Math.abs(e.at - app.doneAt) < 1000)) {
+        add('blocked', app, assignmentOwner(app), app.doneAt);
+      }
+    }
+    return events;
+  }
+
   function renderOverviewProgress() {
-    const ids = new Set(visibleClients().map((c) => c.id));
-    const scoped = state.applications.filter((a) => isClientApproved(a) && ids.has(a.clientId));
-    const approved = visibleApps();
-    const submitted = approved.filter((a) => a.status === 'submitted');
-    // The prototype does not track an independent CV generation event. Approved
-    // records are the client-unlocked CVs represented in the existing data.
-    const cvRecords = approved;
+    const team = isSupervisorView(state.viewingAs);
+    const scoped = visibleApps().filter(a => isOps(assignmentOwner(a)));
+    const submitted = scoped.filter(a => a.status === 'submitted');
+    const pending = nIn(scoped, 'unclaimed');
+    const inProgress = nIn(scoped, 'in_progress');
+    const durations = submitted.filter(a => Number.isFinite(a.claimedAt) && Number.isFinite(a.doneAt) && a.doneAt >= a.claimedAt).map(a => a.doneAt - a.claimedAt);
+    const completionTime = durations.length ? `${(avg(durations) / 3.6e6).toFixed(1)}h` : '—';
     const DAY = 86400000;
-    const pipelineTime = (a) => Date.parse(dayToIso(a.day) + 'T00:00:00Z');
-    // Anchor the sample window to its latest recorded pipeline run, not today's
-    // calendar date, since the prototype contains historical demo records.
-    const allTimes = state.applications.map(pipelineTime).filter(Number.isFinite);
-    const end = allTimes.length ? Math.max(...allTimes) : Date.now();
+    // UTC calendar days provide a consistent comparison across the team.
+    const dayBucket = at => Math.floor(at / DAY) * DAY;
+    const end = dayBucket(Date.now());
     const start = end - 29 * DAY;
     const priorStart = start - 30 * DAY;
-    const priorCovered = allTimes.some((t) => t >= priorStart && t < start);
-    const countBetween = (rows, from, to) => rows.filter((a) => pipelineTime(a) >= from && pipelineTime(a) <= to).length;
-    const dailySeries = (rows) => Array.from({length: 30}, (_, i) => rows.filter((a) => pipelineTime(a) === start + i * DAY).length);
-    const dateLabel = (t) => new Date(t).toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'});
+    const events = canViewAs(state.viewingAs) ? overviewOpsEvents(allApprovedApps()).filter(e => team || e.owner === viewOwner(state.viewingAs)) : [];
+    // Count each distinct job once per calendar day for each metric. A later
+    // reassignment does not move past assignments/submissions to the new owner.
+    const countsFor = (type, from, days) => {
+      const buckets = Array.from({length:days}, () => new Set());
+      for (const e of events) {
+        if (e.type !== type) continue;
+        const i = (dayBucket(e.at) - from) / DAY;
+        if (i >= 0 && i < days) buckets[i].add(e.id);
+      }
+      return buckets.map(set => set.size);
+    };
+    const sum = values => values.reduce((n, v) => n + v, 0);
+    const dateLabel = t => new Date(t).toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'});
     const period = `${dateLabel(start)} – ${dateLabel(end)}`;
-    const maxTotal = Math.max(1, scoped.length, submitted.length);
+    const maxTotal = Math.max(1, scoped.length);
     const totalBar = (label, value, cls) => `
       <div class="progress-bar-row ${cls}">
         <div class="progress-rail" aria-hidden="true"><span class="progress-fill" style="width:${100 * value / maxTotal}%"></span></div>
@@ -876,18 +1052,20 @@
         <strong class="progress-bar-value">${value.toLocaleString('en-US')}</strong>
       </div>`;
     const trends = [
-      [DEMO_APPROVAL_MODE ? 'Curated' : 'In approved feed', scoped, 'progress-curated'],
-      ['CVs', cvRecords, 'progress-cv'],
-      ['Approved', approved, 'progress-approved'],
+      ['Jobs Assigned', 'assigned', 'progress-assigned'],
+      ['Applications Submitted', 'submitted', 'progress-applied'],
+      ['Blocked / Failed', 'blocked', 'progress-blocked'],
     ];
-    const series = trends.map(([, rows]) => dailySeries(rows));
+    const series = trends.map(([, type]) => countsFor(type, start, 30));
     const sharedMax = Math.max(1, ...series.flat());
-    const trendCard = ([label, rows, cls], i) => {
+    const trendCard = ([label, type, cls], i) => {
       const values = series[i];
-      const total = values.reduce((sum, n) => sum + n, 0);
-      const before = countBetween(rows, priorStart, start - DAY);
+      const total = sum(values);
+      const before = sum(countsFor(type, priorStart, 30));
       const diff = total - before;
+      const priorCovered = events.some(e => e.type === type && dayBucket(e.at) < start);
       const comparison = priorCovered ? `${diff > 0 ? '+' : ''}${diff} vs prior` : 'No prior data';
+      const favorable = type === 'blocked' ? -diff : diff;
       const points = values.map((n, j) => `${(2 + j * 316 / 29).toFixed(2)},${(40 - n * 34 / sharedMax).toFixed(2)}`).join(' ');
       const detail = values.map((n, j) => `${dateLabel(start + j * DAY)}: ${n}`).join(', ');
       return `
@@ -895,7 +1073,7 @@
           <div class="progress-trend-label"><span class="progress-dot" aria-hidden="true"></span>${label}</div>
           <div class="progress-trend-values">
             <strong class="progress-trend-value">${total.toLocaleString('en-US')}</strong>
-            <span class="progress-comparison ${priorCovered ? (diff > 0 ? 'up' : diff < 0 ? 'down' : '') : ''}">${comparison}</span>
+            <span class="progress-comparison ${priorCovered ? (favorable > 0 ? 'up' : favorable < 0 ? 'down' : '') : ''}">${comparison}</span>
           </div>
           <svg class="progress-spark" viewBox="0 0 320 44" preserveAspectRatio="none" role="img" aria-label="${label} daily trend, ${total} records during ${period}">
             <title>${label} daily totals: ${detail}</title>
@@ -904,6 +1082,7 @@
           </svg>
         </div>`;
     };
+    const scopeLabel = team ? 'Entire Ops team' : escapeHtml(OPS[state.viewingAs] || 'Personal workload');
     return `
       <section class="card progress-panel" aria-labelledby="overview-progress-title">
         <div class="sech">
@@ -912,25 +1091,26 @@
         </div>
         <div class="progress-body">
           <div class="progress-group">
-            <h3 class="progress-caption">Since you started</h3>
+            <div class="progress-period-head"><h3 class="progress-caption">Overall progress</h3><span class="progress-date-range">${scopeLabel}</span></div>
             <div class="progress-bars">
-              ${totalBar(DEMO_APPROVAL_MODE ? 'Jobs curated' : 'Jobs in approved feed', scoped.length, 'progress-curated')}
-              ${totalBar('Marked applied', submitted.length, 'progress-applied')}
+              ${totalBar('Total Assigned Jobs', scoped.length, 'progress-assigned')}
+              ${totalBar('Successfully Submitted', submitted.length, 'progress-applied')}
             </div>
-            <p class="progress-note">Totals for your assigned client workspaces. Each job is counted once; marked applied means successfully submitted.</p>
+            <p class="progress-note">Current client-approved assignments only. Each job is counted once; unassigned jobs are excluded.</p>
           </div>
           <div class="progress-group">
             <div class="progress-period-head">
               <h3 class="progress-caption">Last 30 days</h3>
-              <span class="progress-date-range">${period} · ${DEMO_APPROVAL_MODE ? 'demo' : 'feed'} pipeline dates</span>
+              <span class="progress-date-range">${period} · UTC${DEMO_APPROVAL_MODE ? ' · demo' : ''}</span>
             </div>
             <div class="progress-trends">${trends.map(trendCard).join('')}</div>
-            <p class="progress-note">Daily counts are based on pipeline run dates. CV totals represent the approved job records in the feed, not verified CV-generation events.</p>
+            <p class="progress-note">Daily assignments, successful submissions and jobs entering an issue or closed state. Past events stay credited to the recipient or acting Ops person. ${DEMO_APPROVAL_MODE ? 'Sample history uses demo dates and locally recorded activity; prior data may be incomplete.' : 'Authenticated operational event data is required for live reporting.'}</p>
           </div>
           <div class="progress-foot">
-            <span class="progress-pill">${countBetween(scoped, end, end)} approved jobs on latest run</span>
-            <span class="progress-pill">${approved.length} client-approved jobs</span>
-            <span class="progress-pill">${submitted.length} application${submitted.length === 1 ? '' : 's'} submitted</span>
+            <span class="progress-pill">${pending} pending application${pending === 1 ? '' : 's'}</span>
+            <span class="progress-pill">${inProgress} in progress</span>
+            <span class="progress-pill" title="Successfully submitted / currently assigned jobs">${pct(submitted.length, scoped.length)} completion rate</span>
+            <span class="progress-pill" title="Mean elapsed time from first start to successful submission">${completionTime} avg. completion time</span>
           </div>
         </div>
       </section>`;
@@ -944,7 +1124,7 @@
           <div class="av">${initials(client.name)}</div>
           <div class="who"><div class="nm">${client.name}</div><div class="rl">${client.roles.join(' \u2022 ')}</div></div>
           <div class="bd">
-            <span class="b">${countByStatus('unclaimed', client.id)} unclaimed</span>
+            <span class="b">${countByStatus('unclaimed', client.id)} not started</span>
             ${submitting ? `<span class="b warn">${submitting} in progress</span>` : ''}
             <span class="b ok">${countByStatus('submitted', client.id)} submitted</span>
             <span class="b bad">${countByStatus(ATTENTION, client.id)} attention</span>
@@ -1002,7 +1182,7 @@
   }
 
   const hasRecruiterContact = (app) => typeof app?.recruiterEmail === 'string' && app.recruiterEmail.trim().length > 0;
-  const canOpsOutreach = (app) => hasRecruiterContact(app) && CLIENT_META[app.clientId][0] === 1999
+  const canOpsOutreach = (app) => canExecute(app) && hasRecruiterContact(app) && CLIENT_META[app.clientId][0] === 1999
     && app.status !== 'unclaimed' && visibleApps().some((visible) => visible.id === app.id)
     && state.view === 'job' && state.jobId === app.id;
 
@@ -1028,7 +1208,7 @@
   function renderJobRow(app, index) {
     if (!isClientApproved(app)) return '';
     const locked = app.status === 'unclaimed';
-    const lock = locked ? ' disabled title="Claim to unlock"' : '';
+    const lock = locked ? ' disabled title="Start to unlock"' : '';
     return `
       <tr data-action="open-job" data-id="${app.id}">
         <td class="job-row-number"><span class="job-index-flag">${pad2(index)}${renderFeedbackFlag(app)}</span></td>
@@ -1036,7 +1216,6 @@
         <td><div class="company"><strong>${escapeHtml(app.company)}</strong></div></td>
         <td class="jt"><b>${escapeHtml(app.title)}</b>${app.tag ? `<small>${escapeHtml(app.tag)}</small>` : ''}</td>
         <td class="job-location"><span class="job-location-name">${escapeHtml(app.location)}</span><span class="location-badge ${app.workMode === 'Remote' ? 'remote' : app.workMode === 'Hybrid' ? 'hybrid' : ''}">${escapeHtml(app.workMode)}</span></td>
-        <td>${renderClientDecision(app)}</td>
         <td>${queueMatchStrength(app)}</td>
         <td>${queueATSScore(app)}</td>
         <td>${renderCustomCVControls(app)}</td>
@@ -1045,12 +1224,10 @@
         <td>${queueSalary(app.maxSalary)}</td>
         <td><button class="vp" type="button" data-action="post" data-id="${app.id}"${lock}>${icon('ext')}View post</button></td>
         <td>${statusCell(app)}${app.realPostingDemo && app.status === 'submitted' ? '<small class="mt" style="display:block">Demo only</small>' : ''}</td>
-        <td>${locked ? '\u2014' : escapeHtml(claimantName(app))}</td>
+        <td>${escapeHtml(assignmentName(app))}</td>
         <td>${claimAge(app)}</td>
         <td class="job-evidence-cell">${renderEvidenceFiles(app)}</td>
-        <td>${locked
-    ? `<button class="btn p" type="button" data-action="claim" data-id="${app.id}">Claim</button>`
-    : `<button class="btn" type="button" data-action="open-job-tab" data-id="${app.id}" title="Open job details in a new tab">Open</button>`}</td>
+        <td><div class="pf">${!locked ? `<button class="btn" type="button" data-action="open-job-tab" data-id="${app.id}" title="Open job details in a new tab">Open</button>` : canExecute(app) ? `<button class="btn p" type="button" data-action="start-assigned" data-id="${app.id}">${authenticatedUser().role === 'ops_head' ? 'Claim' : 'Start'}</button>` : canHeadClaim(app) ? `<button class="btn p" type="button" data-action="claim-head-job" data-id="${app.id}">Claim</button>` : ''}${canManageAssignments() && !FINAL.includes(app.status) ? `<button class="btn" type="button" data-action="assign-job" data-id="${app.id}">${assignmentOwner(app) ? 'Reassign' : 'Assign'}</button>` : ''}${locked && !canExecute(app) && !canManageAssignments() ? '—' : ''}</div></td>
       </tr>`;
   }
 
@@ -1081,26 +1258,12 @@
     const field = (label, value, cls = '', title = '') => `<div class="job-summary-field"><dt>${escapeHtml(label)}</dt><dd${cls ? ` class="${cls}"` : ''}${title ? ` title="${escapeHtml(title)}"` : ''}>${escapeHtml(value)}</dd></div>`;
     const authorization = field('Authorization to apply', app.demoFixture ? 'Not verified — demo only' : 'Separate consent record not connected', 'consent-pending');
     return `
-      <section class="card job-summary-card" aria-label="Client summary">
-        <div class="job-summary-heading">
-          <h2 class="ct2">${escapeHtml(client.name)}</h2>
-          <span class="job-summary-email" title="Job-search email in the current dashboard">${escapeHtml(email)}</span>
-        </div>
-        <dl class="job-summary-fields">
-          ${field('Client approved this job', app.demoFixture ? 'Approved (demo)' : unlocked)}
-          ${field('Persona', app.role)}
-          ${field('Routing decision', app.routingDecision || 'human', '', app.routingDecision ? '' : 'Manual ops queue; no separate routing decision is stored.')}
-          ${field('Reached ops', reached)}
-          ${authorization}
-          ${field('Plan', '$' + plan)}
-        </dl>
-      </section>
       <section class="card job-summary-card" aria-labelledby="job-task-status-title">
         <div class="job-summary-heading"><h2 class="ct2" id="job-task-status-title">Task Status</h2></div>
         <dl class="job-summary-fields task-fields">
           ${field('Queue status', queue)}
           ${field('Priority', Number.isFinite(app.priority) ? app.priority : 0, '', Number.isFinite(app.priority) ? '' : 'Default priority (0) for the demo queue; no separate priority is stored.')}
-          ${field('Claimed by', app.claimedBy ? claimantName(app) : '—')}
+          ${field('Assigned Ops', assignmentName(app))}
           ${field('Submitted', app.realPostingDemo && app.status === 'submitted' ? 'Demo completed — not sent' : app.status === 'submitted' ? jobSummaryDate(app.doneAt) : '—')}
         </dl>
       </section>`;
@@ -1127,7 +1290,6 @@
     return `
       <section class="card job-summary-card" aria-labelledby="job-client-profile-title">
         <div class="job-summary-heading"><h2 class="ct2" id="job-client-profile-title">Client Profile</h2></div>
-        <p class="mt">Client profile is the existing local prototype; verify details against the actual client record before applying.</p>
         <dl class="job-summary-fields">
           ${field('Legal name', legalName, 'Selected client name; legal identity is not independently verified.')}
           ${field('Application email', applicationEmail)}
@@ -1136,6 +1298,7 @@
           ${field('Visa type', answer('Visa type', 'Current visa type', 'If yes — visa type and expiry date'))}
           ${field('Sponsorship required', answer('Sponsorship required', 'Do you NOW require visa sponsorship?', 'Require visa sponsorship?'))}
           ${field('Available start date', answer('Earliest start date', 'Available start date'))}
+          ${field('Plan', CLIENT_META[client.id]?.[0] != null ? `$${CLIENT_META[client.id][0]}` : '')}
         </dl>
       </section>`;
   }
@@ -1163,7 +1326,7 @@
         ? '<p class="mt">Contacts and drafts are ready for the client, who sends them themselves.</p>'
         : noRecruiter) : '';
 
-    const acts = state.audit.filter((e) => e.appId === a.id).slice(0, 6).map((e) => kv(e.t, `${e.who}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No activity yet.</p>';
+    const acts = state.audit.filter((e) => e.appId === a.id).slice(0, 6).map((e) => kv(e.t, `${escapeHtml(e.who)}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No activity yet.</p>';
 
     return `
       <div class="card ch"><div class="cht">
@@ -1171,15 +1334,16 @@
         <div class="cht-title"><h2>${escapeHtml(a.company)} \u2014 ${escapeHtml(a.title)}</h2><small>${c.name} \u2022 ${a.role}</small></div>
         <span class="b ${tone}">${escapeHtml(label)}</span>
       </div></div>
-      ${renderJobSummary(a, c)}
       ${renderJobClientProfile(c, a)}
+      ${renderJobSummary(a, c)}
       <div class="g2">
         ${card('Job description', a.description ? '<p class="mt" style="white-space:pre-wrap">' + escapeHtml(a.description) + '</p>' : '<p class="mt">Job description not supplied by the connected source. See the original post.</p>')}
         ${card('Job and CV',
     kv('Location', `${escapeHtml(a.location)} / ${escapeHtml(a.workMode)}`)
-    + kv('Original post', btn('post', 'View post')) + kv('Custom CV', renderCustomCVControls(a, true))
-    + kv('ATS score', Number.isFinite(a.match) && Number.isFinite(getBaseCvScore(a)) ? `${getBaseCvScore(a)}% → ${a.match}%` : 'Not assessed') + kv('Keywords', 'Not supplied') + '<p class="mt">Custom CV preview is a demo file; actual CV storage is not connected.</p>'
-    + kv('Base CV', `<span class="pf">${btn('basecv', 'Client')}${btn('basecv', 'Persona')}</span>`)
+    + kv('Original post', btn('post', 'View post'))
+    + kv('Custom CV', a.demoFixture ? renderCustomCVControls(a, true) : '<span class="queue-field-missing">CV unavailable</span>')
+    + kv('Base CV', renderPersonaBaseCVControls(c, a))
+    + kv('ATS score', Number.isFinite(a.match) && Number.isFinite(getBaseCvScore(a)) ? `${getBaseCvScore(a)}% → ${a.match}%` : 'Not assessed')
     + kv('Question Bank', `<button class="btn" type="button" data-action="goto-profile" data-id="${c.id}">Open</button>`))}
         ${recruiter}
         ${card('Evidence history', renderEvidenceFiles(a, true) + '' + '<p class="mt">Attachments are kept locally in this browser when supported; no evidence is sent to a server.</p>')}
@@ -1212,7 +1376,7 @@
   // Both entry points refer to the same per-client answer records and respect the
   // dashboard's existing demo access rules.
   function selectedQAClient() {
-    const id = state.view === 'bank' ? state.bankClient : state.filters.clientId;
+    const id = state.view === 'question-tab' ? state.questionTabClient : state.view === 'bank' ? state.bankClient : state.filters.clientId;
     return visibleClients().find(c => c.id === id);
   }
 
@@ -1222,19 +1386,18 @@
     const rows = answers.map((r, i) => [r, i]).filter(([[q, a]]) => `${q} ${a}`.toLowerCase().includes(qs))
       .map(([[q, a], i]) => {
         const answered = hasQAAnswer(a);
-        return `<tr><td class="tl">${escapeHtml(q)}</td><td class="tl">${answered ? `<b>${escapeHtml(a)}</b>` : '<span class="qa-pending">Pending client answer</span>'}</td><td><div class="pf"><button class="btn" type="button" data-action="qa-copy" data-i="${i}"${answered ? '' : ' disabled title="No client answer yet"'}>Copy</button><button class="btn" type="button" data-action="qa-edit" data-i="${i}">Edit</button></div></td></tr>`;
+        return `<tr><td class="tl">${escapeHtml(q)}</td><td class="tl">${answered ? `<b>${escapeHtml(a)}</b>` : '<span class="qa-pending">Pending client answer</span>'}</td><td><div class="pf"><button class="btn" type="button" data-action="qa-copy" data-i="${i}"${answered ? '' : ' disabled title="No client answer yet"'}>Copy</button></div></td></tr>`;
       }).join('') || '<tr><td colspan="3" class="tl">No matching questions.</td></tr>';
     return `
       <div class="card sec client-question-bank">
         <div class="sech"><h2>${escapeHtml(c.name)} · Question Bank <span class="tag">${answers.length} questions</span></h2><span class="qa-progress">${answers.filter(r => hasQAAnswer(r[1])).length} answered</span></div>
-        <div class="tb"><input id="qa-search" type="search" placeholder="Search questions and answers..." value="${escapeHtml(state.qaSearch)}" aria-label="Search answers"></div>
-        <div class="tw"><table><thead><tr><th class="tl">Question</th><th class="tl">Answer</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="tb">
           <input id="qa-q" placeholder="New client-specific question..." aria-label="Question">
-          <input id="qa-a" placeholder="Answer (optional)" aria-label="Answer">
           <button class="btn p" type="button" data-action="add-qa">Add</button>
         </div>
-        <p class="qa-session-note">Answers belong only to this client. This offline demo retains edits while the page is open; a connected database is required for secure permanent storage. Unanswered fields are marked pending.</p>
+        <div class="tb"><input id="qa-search" type="search" placeholder="Search questions and answers..." value="${escapeHtml(state.qaSearch)}" aria-label="Search answers"></div>
+        <div class="tw"><table><thead><tr><th class="tl">Question</th><th class="tl">Answer</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="qa-session-note">Client answers are read-only in the Ops Dashboard. New questions are marked pending until answered by the client. This offline demo retains new questions during the open dashboard session, including in the linked Question Bank tab; live client responses require a connected database.</p>
       </div>`;
   }
 
@@ -1252,14 +1415,22 @@
   }
 
   function renderFeedbackTab(c) {
-    const ids = new Set(state.applications.filter((a) => a.clientId === c.id).map((a) => a.id));
-    const acts = state.audit.filter((e) => e.appId !== null && ids.has(e.appId)).slice(0, 10).map((e) => kv(e.t, `${e.who}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No activity yet.</p>';
-    return card('Activity history', acts);
+    const events = state.audit.filter(e => e.clientId === c.id);
+    const rows = events.map(e => [
+      escapeHtml(e.t),
+      `<span class="b ${e.kind === 'notification' ? (e.tone || '') : ''}">${e.kind === 'notification' ? 'Notification' : 'Activity'}</span>`,
+      escapeHtml(e.who),
+      `<span class="activity-message">${escapeHtml(e.msg)}</span>`,
+      e.job ? `<span class="activity-message">${escapeHtml(e.job)}</span>` : '—',
+    ]);
+    return card('Activity history', `<p class="mt">${escapeHtml(c.name)} · ${events.length} recorded events · Newest first</p>` +
+      (rows.length ? tbl(['Date & time', 'Type', 'Performed by / source', 'Details', 'Related job'], rows) : '<p class="mt">No activity yet.</p>') +
+      '<p class="mt">Demo history records events observed in this dashboard. Notifications are recorded when first observed; live client events and a shared audit trail require a backend.</p>');
   }
 
   function renderAccount(c) {
     const [plan, consent] = CLIENT_META[c.id];
-    const access = state.audit.filter((e) => e.msg.includes('ATS password') && e.msg.includes(c.name)).slice(0, 4).map((e) => kv(e.t, `${e.who}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No access attempts yet.</p>';
+    const access = state.audit.filter((e) => e.msg.includes('ATS password') && e.msg.includes(c.name)).slice(0, 4).map((e) => kv(e.t, `${escapeHtml(e.who)}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No access attempts yet.</p>';
     const first = c.name.split(' ')[0].toLowerCase();
     return `<div class="g2">
       ${card('Career mailbox', kv('Mailbox', `${first}.career@interviewsurge.com`) + kv('Auto-forwarding', '<span class="b ok">Active</span>') + '<p class="mt"><button class="btn" type="button" data-action="webmail">Open webmail</button></p>')}
@@ -1268,8 +1439,61 @@
     </div>`;
   }
 
+  // Assignment controls use the existing card, table, button and dialog styles.
+  let assignmentDraft = null;
+  function renderAssignmentTable(apps) {
+    const scoped = apps.filter(a => state.assignmentFilter === 'all' || (state.assignmentFilter === 'unassigned' ? !assignmentOwner(a) : assignmentOwner(a) === state.assignmentFilter));
+    const rows = scoped.map(a => [
+      FINAL.includes(a.status) ? '—' : `<input type="checkbox" data-assignment-id="${a.id}" aria-label="Select ${escapeHtml(a.company + ' ' + a.title)}">`,
+      escapeHtml(findClient(a.clientId).name), escapeHtml(a.role), escapeHtml(a.company), escapeHtml(a.title),
+      escapeHtml(assignmentName(a)), statusBadge(a.status),
+      FINAL.includes(a.status) ? 'Completed' : `<div class="pf">${canHeadClaim(a) ? `<button class="btn p" type="button" data-action="claim-head-job" data-id="${a.id}">Claim</button>` : authenticatedUser().role === 'ops_head' && canExecute(a) && a.status === 'unclaimed' ? `<button class="btn p" type="button" data-action="start-assigned" data-id="${a.id}">Claim</button>` : ''}<button class="btn" type="button" data-action="assign-job" data-id="${a.id}">${assignmentOwner(a) ? 'Reassign' : 'Assign'}</button></div>`]);
+    return card('Job allocation', `<div class="tb"><label class="dl">Ops person<select id="assignment-filter">${optionsHtml([['all','All Ops personnel'],['unassigned','Unassigned'],...Object.entries(OPS)],state.assignmentFilter)}</select></label><span class="spacer"></span><button class="btn" data-action="select-assignment-page">Select all pending</button><button class="btn" data-action="clear-assignment-selection">Clear</button><button class="btn p" data-action="assign-selected">Assign / reassign selected</button></div><p class="mt">${scoped.length} approved jobs · Completed jobs are retained for history and cannot be reassigned.</p><div id="assignment-list">${tbl(['Select','Client','Persona','Company','Job title','Assigned Ops','Progress','Action'],rows)}</div>`);
+  }
+  function openAssignmentDialog(ids) {
+    if (!canManageAssignments()) return showToast('Admin or Ops Head access is required.', true);
+    refreshAllocations(); restoreDemoClaims();
+    const jobs = [...new Set(ids)].map(findApplication).filter(a => a && isClientApproved(a) && !FINAL.includes(a.status));
+    if (!jobs.length || jobs.length !== new Set(ids).size) return showToast('Select eligible client-approved pending jobs.', true);
+    assignmentDraft = { actor: authenticatedUser().id, jobs: jobs.map(a => ({id:a.id, owner:assignmentOwner(a), clientId:a.clientId, role:a.role})) };
+    $('assignment-dialog-jobs').innerHTML = tbl(['Client / job','Current Ops','New Ops'],jobs.map(a => [escapeHtml(findClient(a.clientId).name + ' · ' + a.company + ' — ' + a.title),escapeHtml(assignmentName(a)),`<select class="pg" data-allocation-target="${a.id}" aria-label="New Ops person for ${escapeHtml(a.company)}">${optionsHtml([['','Use bulk recipient'],...Object.entries(OPS).filter(([id])=>id!==assignmentOwner(a))],'')}</select>`]));
+    $('assignment-bulk-target').innerHTML = optionsHtml([['','Choose recipient'],...Object.entries(OPS)],'');
+    $('assignment-reason').value = '';
+    $('assignment-dialog').showModal();
+  }
+  function closeAssignmentDialog() {
+    assignmentDraft = null;
+    if ($('assignment-dialog').open) $('assignment-dialog').close();
+  }
+  async function confirmAssignments() {
+    if (!canManageAssignments() || !assignmentDraft || assignmentDraft.actor !== authenticatedUser().id) return;
+    const draft = assignmentDraft;
+    const reason = $('assignment-reason').value.trim();
+    const bulk = $('assignment-bulk-target').value;
+    const choices = draft.jobs.map(j => ({...j, target:document.querySelector(`[data-allocation-target="${j.id}"]`)?.value || bulk}));
+    if (!reason || choices.some(j => !isOps(j.target) || j.target === j.owner)) return showToast('Choose a different recipient for every selected job and enter a reason.', true);
+    const apply = () => {
+      if (!canManageAssignments() || authenticatedUser().id !== draft.actor || assignmentDraft !== draft) return;
+      refreshAllocations(); restoreDemoClaims();
+      const jobs = choices.map(j => ({ ...j, app:findApplication(j.id) }));
+      if (jobs.some(j => !j.app || !isClientApproved(j.app) || FINAL.includes(j.app.status) || j.app.clientId !== j.clientId || j.app.role !== j.role || assignmentOwner(j.app) !== j.owner)) {
+        closeAssignmentDialog(); render(); return showToast('Workload changed. Review the latest assignments and try again.', true);
+      }
+      const next = {...allocation};
+      const at = Date.now();
+      for (const j of jobs) next[jobKey(j.app)] = {owner:j.target, company:j.app.company, title:j.app.title, role:j.app.role, previous:j.owner, actor:draft.actor, at, reason};
+      try { localStorage.setItem(ALLOCATION_KEY, JSON.stringify(next)); } catch (_) { return showToast('Browser storage unavailable; no assignment was changed.', true); }
+      allocation = next;
+      for (const j of jobs) recordActivity(j.app, `${j.owner ? 'Reassigned' : 'Assigned'}: ${OPS[j.owner] || 'Unassigned'} → ${OPS[j.target]} · Reason: ${reason}`, j.app.clientId, {at, assignedTo: j.target});
+      closeAssignmentDialog(); repaintApprovals();
+      showToast(`${jobs.length} job${jobs.length===1?'':'s'} assigned successfully`);
+    };
+    try { if (navigator.locks?.request) await navigator.locks.request(ALLOCATION_KEY, apply); else apply(); } catch (_) { showToast('Assignment could not be completed.', true); }
+  }
+
   function renderAccess() {
-    const apps = state.applications.filter((a) => isClientApproved(a));
+    if (!canManageAssignments()) return card('Access restricted', '<p class="mt">Assignment management is available only to Admin and Ops Head.</p>');
+    const apps = allApprovedApps();
     const rows = CLIENTS.map((c) => {
       const cover = state.cover[c.id] || [];
       const btns = Object.entries(OPS).map(([id, n]) =>
@@ -1278,15 +1502,22 @@
       return [`<b>${c.name}</b>`, `$${CLIENT_META[c.id][0]}`, consentBadge(c), `<div class="pf">${btns}</div>`, covers];
     });
     const load = Object.entries(OPS).map(([id, name]) => {
-      const own = apps.filter((a) => state.assign[a.clientId].includes(id));
-      return [name, CLIENTS.filter((c) => state.assign[c.id].includes(id)).length, nIn(own, 'unclaimed'), nIn(own, 'in_progress'), nIn(own, ATTENTION), nIn(own, 'submitted')];
+      const own = apps.filter(a => assignmentOwner(a) === id);
+      return [name, new Set(own.map(a => a.clientId)).size, nIn(own, 'unclaimed'), nIn(own, 'in_progress'), nIn(own, ATTENTION), nIn(own, 'submitted')];
     });
-    const logs = state.audit.slice(0, 8).map((e) => kv(e.t, `${e.who}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No activity yet.</p>';
+    const logs = state.audit.slice(0, 8).map((e) => kv(e.t, `${escapeHtml(e.who)}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No activity yet.</p>';
     return `
-      ${renderPageHeader('Access Management', 'One click assigns or unassigns an ops person. To transfer a client, unassign one and assign another; for absences add temporary cover.')}
-      <div class="card sec">${tbl(['Client', 'Plan', 'Consent', 'Assigned ops', 'Temporary cover'], rows)}</div>
-      ${card('Ops workload', tbl(['Agent', 'Clients', 'Unclaimed', 'In progress', 'Needs attention', 'Submitted'], load))}
+      ${renderPageHeader('Assignment Management', 'Allocate or redistribute client-approved jobs without changing client, persona or application progress.')}
+      ${renderAssignmentTable(apps)}
+      ${isAuthenticatedAdmin() ? card('Client access management', '<p class="mt">Client workspace access only. Use Job allocation above to transfer individual jobs.</p>' + tbl(['Client', 'Plan', 'Consent', 'Assigned ops', 'Temporary cover'], rows)) : ''}
+      ${card('Ops workload', tbl(['Agent', 'Clients', 'Not started', 'In progress', 'Needs attention', 'Submitted'], load))}
       ${card('Audit log', logs)}`;
+  }
+
+  function renderQuestionTab() {
+    const client = selectedQAClient();
+    return renderPageHeader('Question Bank', 'Client-specific screening questions and read-only answers.') +
+      (client ? renderProfile(client) : card('Client unavailable', '<p class="mt">This client is not assigned to the current view. Open the Question Bank from an authorized client workspace.</p>'));
   }
 
   function renderBank() {
@@ -1296,31 +1527,45 @@
     }
     const client = vc.find(c => c.id === state.bankClient);
     return `
-      ${renderPageHeader('Question Bank', 'Select a client to view and manage their screening questions and profile answers.')}
+      ${renderPageHeader('Question Bank', 'Select a client to view screening questions and read-only profile answers.')}
       ${client ? card('Client', `<div class="tb"><select id="bank-client" aria-label="Select client">${optionsHtml(vc.map(c => [c.id, escapeHtml(c.name)]), state.bankClient)}</select></div>`) + renderProfile(client) : card('Client', '<p class="mt">No clients are assigned to this user.</p>')}
       ${card('Job-specific questions', '<p class="mt">Questions such as "Why do you want to work here?" depend on the job. Answer them from the custom CV and job description; they do not belong in the Question Bank.</p>')}`;
   }
 
-  function notifications() {
+  function notifications({ clientId = null, includeMuted = false, includeRead = false } = {}) {
     const out = [];
-    visibleClients().forEach((c) => {
+    const clients = visibleClients().filter(c => !clientId || c.id === clientId);
+    clients.forEach((c) => {
       const apps = visibleApps().filter((a) => a.clientId === c.id);
       const un = apps.filter((a) => a.status === 'unclaimed').length;
-      if (un) out.push(['', `${un} new approved job${un > 1 ? 's' : ''} awaiting claim for ${c.name}`, undefined, 'assign']);
-      if (CLIENT_META[c.id][1] !== 'signed') out.push(['bad', `Authorization to apply has not been recorded for ${c.name}`, undefined, 'assign']);
-      apps.filter((a) => ATTENTION.includes(a.status)).forEach((a) => out.push(['bad', `${STATE_META[a.status][0]}: ${a.company} (${c.name})`, a.id, 'blocked']));
-      if (CLIENT_META[c.id][0] === 1999) apps.filter((a) => a.status === 'in_progress' && hasRecruiterContact(a)).forEach((a) => out.push(['warn', `Recruiter outreach to send for ${a.company} (${c.name})`, a.id, 'outreach']));
+      if (un) out.push(['', `${un} new approved job${un > 1 ? 's' : ''} awaiting start for ${c.name}`, undefined, 'assign', c.id]);
+      if (CLIENT_META[c.id][1] !== 'signed') out.push(['bad', `Authorization to apply has not been recorded for ${c.name}`, undefined, 'assign', c.id]);
+      apps.filter((a) => ATTENTION.includes(a.status)).forEach((a) => out.push(['bad', `${STATE_META[a.status][0]}: ${a.company} (${c.name})`, a.id, 'blocked', c.id]));
+      if (CLIENT_META[c.id][0] === 1999) apps.filter((a) => a.status === 'in_progress' && hasRecruiterContact(a)).forEach((a) => out.push(['warn', `Recruiter outreach to send for ${a.company} (${c.name})`, a.id, 'outreach', c.id]));
+      (state.qa[c.id] || []).filter(r => !hasQAAnswer(r[1])).forEach(([q]) => out.push(['warn', `Awaiting client answer: ${q}`, undefined, 'client', c.id]));
+      state.clientJobFeedback.filter(f => f.clientId === c.id && apps.some(a => a.id === f.appId)).forEach(f => out.push(['', `Client feedback received${f.demo ? ' (demo)' : ''}: ${f.text}`, f.appId, 'client', c.id]));
     });
-    const mine = state.feedback.filter((f) => visibleClients().some((c) => c.id === f.clientId));
-    mine.filter((f) => !f.reply).forEach((f) => out.push(['warn', `Awaiting client response: "${f.text}" (${findClient(f.clientId).name})`, undefined, 'client']));
-    mine.filter((f) => f.reply && !f.read).forEach((f) => out.push(['', `Client replied to "${f.text}" (${findClient(f.clientId).name})`, undefined, 'client']));
-    return out.filter((x) => state.settings[x[3]]);
+    const mine = state.feedback.filter(f => clients.some(c => c.id === f.clientId));
+    mine.filter(f => !f.reply).forEach(f => out.push(['warn', `Awaiting client response: "${f.text}" (${findClient(f.clientId).name})`, f.appId ?? undefined, 'client', f.clientId]));
+    mine.filter(f => f.reply && (includeRead || !f.read)).forEach(f => out.push(['', `Client replied to "${f.text}" (${findClient(f.clientId).name})`, f.appId ?? undefined, 'client', f.clientId]));
+    return includeMuted ? out : out.filter(x => state.settings[x[3]]);
+  }
+
+  // Archive notifications before they are dismissed/marked seen, regardless of
+  // notification preferences. Stable keys avoid duplicating the same alert on render.
+  function archiveNotifications() {
+    loadActivity();
+    for (const [tone, msg, id, category, cid] of notifications({includeMuted: true, includeRead: true})) {
+      const app = id === undefined ? null : findApplication(id);
+      const key = 'alert:' + JSON.stringify([cid, id ?? null, category, msg]);
+      if (!state.audit.some(e => e.eventId === key)) recordActivity(app, msg, cid, {key, who: 'System', whoId: 'system', kind: 'notification', tone});
+    }
   }
 
   function renderNotifications() {
     const list = notifications();
     const items = list.map(([tone, text, id]) => `<div class="kv"${id !== undefined ? ` data-action="open-job" data-id="${id}"` : ''}><small class="b ${tone}">${tone === 'bad' ? 'Blocked' : tone === 'warn' ? 'Action' : 'New'}</small><b>${escapeHtml(text)}</b></div>`).join('');
-    state.feedback.forEach((f) => { if (f.reply) f.read = true; }); // replies count as seen once listed
+    state.feedback.forEach((f) => { if (f.reply && visibleClients().some(c => c.id === f.clientId)) f.read = true; }); // replies count as seen once listed
     return renderPageHeader('Notifications', 'New assignments, client responses, blocked applications and missing requirements') + card('Alerts', items || '<p class="mt">No notifications.</p>');
   }
 
@@ -1329,7 +1574,7 @@
     const name = roleName();
     return `${renderPageHeader('Profile & Settings', 'Your agent profile and notification preferences')}
       <div class="g2">
-        ${card('Agent profile', kv('Name', name) + kv('Role', isAuthenticatedAdmin() ? 'Admin' : 'Ops agent') + kv('Viewing as', ownerName(state.viewingAs)) + kv('Clients', CLIENTS.filter(c => isAuthenticatedAdmin() || state.assign[c.id].includes(authenticatedUser().id)).length) + kv('Email', `${name.toLowerCase()}@interviewsurge.com`))}
+        ${card('Agent profile', kv('Name', name) + kv('Role', isAuthenticatedAdmin() ? 'Admin' : authenticatedUser().role === 'ops_head' ? 'Ops Head' : 'Ops agent') + kv('Viewing as', state.viewingAs === HEAD_TEAM_VIEW ? 'All Ops personnel' : ownerName(state.viewingAs)) + kv('Clients', visibleClients().length) + kv('Email', `${authenticatedUser().id}@interviewsurge.com`))}
         ${card('Notifications', toggles.map(([k, l]) => kv(l, `<button class="btn${state.settings[k] ? ' p' : ''}" type="button" data-action="toggle-setting" data-key="${k}">${state.settings[k] ? 'On' : 'Off'}</button>`)).join(''))}
       </div>`;
   }
@@ -1376,7 +1621,7 @@
         ${item('Success rate (of completed)', pct(ok, completed), 'analytics-summary-success', rail(ok, completed, 'Successfully submitted jobs'), completed ? `${number(ok)} of ${number(completed)} completed` : 'No completed jobs yet')}
         ${item('Failure rate (closed or blocked)', pct(closed + att, outcomes), 'analytics-summary-failure', rail(closed + att, outcomes, 'Closed or blocked jobs'), outcomes ? `${number(closed + att)} of ${number(outcomes)} outcomes` : 'No outcomes yet')}
         ${item('Avg completion time', durations.length ? ageText(mean) : '\u2014', 'analytics-summary-time', durationChart, durations.length ? `${durations.length} completed job${durations.length === 1 ? '' : 's'} · dashed line = avg` : 'Awaiting completion data')}
-        ${item('Queue depth (unclaimed)', number(unclaimed), 'analytics-summary-queue', rail(unclaimed, apps.length, 'Unclaimed jobs', 'count'), apps.length ? `${number(unclaimed)} of ${number(apps.length)} approved jobs` : 'No approved jobs yet')}
+        ${item('Queue depth (not started)', number(unclaimed), 'analytics-summary-queue', rail(unclaimed, apps.length, 'Not-started jobs', 'count'), apps.length ? `${number(unclaimed)} of ${number(apps.length)} approved jobs` : 'No approved jobs yet')}
       </div>`);
   }
 
@@ -1392,9 +1637,9 @@
       byClient.push([`${c.name} \u2022 ${r}`, l.length, nIn(l, 'unclaimed'), nIn(l, 'in_progress'), nIn(l, 'submitted'), nIn(l, ATTENTION), nIn(l, 'closed')]);
     }));
     const agents = Object.entries(OPS).map(([id, name]) => {
-      const own = apps.filter((a) => state.assign[a.clientId].includes(id));
-      const mine = apps.filter((a) => a.claimedBy === id);
-      return [name, own.length, nIn(own, 'unclaimed'), nIn(mine, ['in_progress', ...ATTENTION]), nIn(mine, 'submitted'), mine.length ? ageText(avg(mine.map((a) => (a.doneAt || Date.now()) - a.claimedAt))) : '\u2014'];
+      const own = apps.filter(a => assignmentOwner(a) === id);
+      const mine = own;
+      return [name, own.length, nIn(own, 'unclaimed'), nIn(mine, ['in_progress', ...ATTENTION]), nIn(mine, 'submitted'), mine.some(a => a.claimedAt) ? ageText(avg(mine.filter(a => a.claimedAt).map((a) => (a.doneAt || Date.now()) - a.claimedAt))) : '\u2014'];
     });
     const reasons = {};
     apps.filter((a) => ATTENTION.includes(a.status) || a.status === 'closed').forEach((a) => {
@@ -1407,8 +1652,8 @@
         ${renderAnalyticsSummary(apps, done, ok, closed, att)}
         ${card('Failure reasons', Object.entries(reasons).map(([k, v]) => kv(escapeHtml(k), v)).join('') || '<p class="mt">No failures recorded.</p>')}
       </div>
-      ${card('By client and persona', tbl(['Client and persona', 'Total', 'Unclaimed', 'In progress', 'Applied', 'Needs attention', 'Closed'], byClient))}
-      ${card('By agent', tbl(['Agent', 'Jobs', 'Unclaimed', 'Open', 'Applied', 'Avg handling time'], agents))}`;
+      ${card('By client and persona', tbl(['Client and persona', 'Total', 'Not started', 'In progress', 'Applied', 'Needs attention', 'Closed'], byClient))}
+      ${card('By agent', tbl(['Agent', 'Jobs', 'Not started', 'Open', 'Applied', 'Avg handling time'], agents))}`;
   }
 
   function renderGuide() {
@@ -1416,8 +1661,8 @@
     return `
       ${renderPageHeader('Help & SOPs', 'Onboarding for new ops agents')}
       <div class="g2">
-        ${card('Dashboard walkthrough', list(['Overview shows your queue and claim ages.', 'Client Queues lists only your clients; open one to see its tracker.', 'Claim a job to unlock its CV, post and details.', 'Use Notifications for blocked jobs and client replies.']))}
-        ${card('Standard operating procedure', list(['Check the client authorization status before submitting an application.', 'Claim, apply, then set the final status the same day.', 'Pick a status from the list; use Other only when nothing fits.', 'Use the client Question Bank for answers; never use job-specific answers across jobs.']))}
+        ${card('Dashboard walkthrough', list(['Overview shows your queue and work ages.', 'Client Queues lists only your clients; open one to see its tracker.', 'Start your assigned job to unlock its CV, post and details.', 'Use Notifications for blocked jobs and client replies.']))}
+        ${card('Standard operating procedure', list(['Check the client authorization status before submitting an application.', 'Start your assigned job, apply, then set the final status the same day.', 'Pick a status from the list; use Other only when nothing fits.', 'Use the client Question Bank for answers; never use job-specific answers across jobs.']))}
         ${card('Evidence guidelines', list(['Successful applications need no upload: the confirmation email is the proof.', 'Upload a screenshot for any technical issue, inaccessible link, other issue or closure.', 'Closed is final, so include the reason and evidence.']))}
         ${card('Troubleshooting', list(['Link will not open: check your VPN region, retry, then upload a screenshot and mark Inaccessible link.', 'OTP needed: open the client webmail.', 'Missing answer: raise a question to the client from the job page.']))}
       </div>`;
@@ -1438,7 +1683,7 @@
     const f = state.filters;
     // Any filter change sends the user back to the first page.
     const signature = JSON.stringify([f.clientId, f.personaIndex, f.search, f.date, f.progress, f.sort,
-      f.matchStrength, f.recruiter, f.company, f.applicationType, f.minBaseScore, f.minSalaryK]);
+      f.matchStrength, f.recruiter, f.company, f.minBaseScore, f.minSalaryK]);
     if (f.signature !== signature) {
       f.signature = signature;
       f.page = 1;
@@ -1451,7 +1696,7 @@
     const visible = jobs.slice(offset, offset + PAGE_SIZE);
 
     const table = `<div class="tw"><table>
-          <thead><tr><th class="job-row-number"># <span class="job-feedback-hint" title="Orange flag: client feedback received. Filled dark flag: Ops feedback saved. Outline gray flag: no feedback. Select a flag to view or add feedback." aria-label="Client feedback status">${icon('info')}</span></th><th>Delegated</th><th>Company</th><th>Job title</th><th>Job location</th><th>Your decision</th><th>Match strength</th><th>ATS score</th><th>Custom CV</th><th title="Reported recruiter contact availability">Recruiter</th><th title="Reported minimum annual salary (USD)">Min salary</th><th title="Reported maximum annual salary (USD)">Max salary</th><th>Original post</th><th>Progress</th><th>Claimed by</th><th>Claim age</th><th>Evidence</th><th>Action</th></tr></thead>
+          <thead><tr><th class="job-row-number"># <span class="job-feedback-hint" title="Orange flag: client feedback received. Filled dark flag: Ops feedback saved. Outline gray flag: no feedback. Select a flag to view or add feedback." aria-label="Client feedback status">${icon('info')}</span></th><th>Delegated</th><th>Company</th><th>Job title</th><th>Job location</th><th>Match strength</th><th>ATS score</th><th>Custom CV</th><th title="Reported recruiter contact availability">Recruiter</th><th title="Reported minimum annual salary (USD)">Min salary</th><th title="Reported maximum annual salary (USD)">Max salary</th><th>Original post</th><th>Progress</th><th>Assigned Ops</th><th>Work age</th><th>Evidence</th><th>Action</th></tr></thead>
           <tbody>${visible.map((app, i) => renderJobRow(app, offset + i + 1)).join('')}</tbody>
         </table></div>${visible.length ? '' : '<div class="empty" role="status">' + escapeHtml(approvalEmptyMessage()) + '</div>'}`;
 
@@ -1478,7 +1723,7 @@
     if (f.company !== 'all' && !availableCompanies.includes(f.company)) f.company = 'all';
     const personaTabs = client.roles.map((role, i) => {
       const active = i === f.personaIndex;
-      const total = state.applications.filter((app) => isClientApproved(app) && app.clientId === client.id && app.role === role).length;
+      const total = visibleApps().filter((app) => app.clientId === client.id && app.role === role).length;
       return `<button class="ptab ${active ? 'on' : ''}" type="button" data-action="persona" data-index="${i}">${active ? icon('check') : ''}${role}<small>${total} jobs</small></button>`;
     }).join('');
 
@@ -1494,7 +1739,7 @@
           <div class="cht-title"><h2>${client.name}</h2></div>
           <div class="asg"><span>Assigned to</span>${assigneesHtml(client)}</div>
         </div>
-        <div class="per"><span class="l">Client page:</span>${[['tracker', 'Tracker'], ['info', 'Client info'], ['account', 'Mailbox & ATS'], ['profile', 'Question Bank'], ['feedback', 'Activity']].map(([k, l]) => `<button class="ptab ${sec === k ? 'on' : ''}" type="button" data-action="section" data-id="${k}">${l}</button>`).join('')}</div>
+        <div class="per"><span class="l">Client page:</span>${[['tracker', 'Tracker'], ['account', 'Mailbox & ATS'], ['profile', 'Question Bank'], ['feedback', 'Activity']].map(([k, l]) => `<button class="ptab ${sec === k ? 'on' : ''}" type="button" data-action="section" data-id="${k}"${k === 'profile' ? ' title="Open Question Bank in a new tab"' : ''}>${l}</button>`).join('')}</div>
         ${sec === 'tracker' ? `<div class="per"><span class="l">Active persona:</span>${personaTabs}</div>` : ''}
       </div>
       ${sec !== 'tracker' ? { profile: renderProfile, account: renderAccount, info: renderInfo, feedback: renderFeedbackTab }[sec](client) : `<div class="card sec">
@@ -1518,9 +1763,6 @@
           <label class="dl" for="company-filter">Company list
             <select id="company-filter">${companyOptions}</select>
           </label>
-          <label class="dl" for="application-type-filter" title="Application type supplied by the connected job source.">Application type
-            <select id="application-type-filter">${optionsHtml([['all', 'All'], ...APPLICATION_TYPE_OPTIONS], f.applicationType)}</select>
-          </label>
           <label class="dl" for="min-base-score-filter" title="Minimum original Base CV score before tailoring (0–100)">Minimum base CV score
             <input class="tracker-minimum" id="min-base-score-filter" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0" value="${escapeHtml(f.minBaseScore ?? '')}">
           </label>
@@ -1528,7 +1770,7 @@
             <input class="tracker-minimum" id="min-salary-filter" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${escapeHtml(f.minSalaryK ?? '')}">
           </label>
         </div>
-        <p class="mt" style="margin:0 14px 10px" role="status">${DEMO_APPROVAL_MODE ? 'Demo mode · Approved decisions are sample data. Live client approval sync is not connected.' : state.approvalSync.status === 'ready' ? 'Showing only jobs explicitly approved by the client. Approval sync refreshes automatically.' : 'Waiting for verified client approvals.'} ${DEMO_APPROVAL_MODE ? '' : '<button class="btn" type="button" data-action="refresh-approvals">Refresh</button>'}</p>
+        <p class="mt" style="margin:0 14px 10px" role="status">${DEMO_APPROVAL_MODE ? 'Demo mode · Approved decisions and job allocation are sample data. Assignment changes sync within this browser; live backend is not connected.' : state.approvalSync.status === 'ready' ? 'Showing only jobs explicitly approved by the client. Approval sync refreshes automatically.' : 'Waiting for verified client approvals.'} ${DEMO_APPROVAL_MODE ? '' : '<button class="btn" type="button" data-action="refresh-approvals">Refresh</button>'}</p>
         <div id="tracker-results">${renderTrackerResults()}</div>
       </div>`}`;
   }
@@ -1545,7 +1787,7 @@
     const query = f.clientSearch.toLowerCase();
     const items = visibleClients().filter((client) => client.name.toLowerCase().includes(query)).map((client) => {
       const active = client.id === f.clientId;
-      const total = state.applications.filter((app) => isClientApproved(app) && app.clientId === client.id).length;
+      const total = visibleApps().filter((app) => app.clientId === client.id).length;
       return `
         <button class="cr ${active ? 'on' : ''}" type="button" data-action="open-client" data-id="${client.id}">
           <span class="av2">${initials(client.name)}</span>
@@ -1560,8 +1802,10 @@
 
   function render(restoreSearchFocus = false) {
     closeStatusPop();
-    $('app').innerHTML = ({ queues: renderQueues, job: renderJob, access: renderAccess, bank: renderBank, notifications: renderNotifications, settings: renderSettings, reports: renderReports, guide: renderGuide }[state.view] || (() => renderPageHeader() + renderOverview()))();
-    $('nav-access').hidden = !isAuthenticatedAdmin();
+    syncLinkedQuestionTabs(null);
+    archiveNotifications();
+    $('app').innerHTML = ({ queues: renderQueues, job: renderJob, access: renderAccess, bank: renderBank, 'question-tab': renderQuestionTab, notifications: renderNotifications, settings: renderSettings, reports: renderReports, guide: renderGuide }[state.view] || (() => renderPageHeader() + renderOverview()))();
+    $('nav-access').hidden = !canManageAssignments();
 
     ['overview', 'queues', 'bank', 'notifications', 'reports', 'guide', 'settings', 'access'].forEach((v) =>
       $(`nav-${v}`).classList.toggle('on', state.view === v || (v === 'queues' && state.view === 'job')));
@@ -1620,6 +1864,112 @@
   const jobTabStateKeys = ['assign', 'audit', 'qa', 'feedback',
     'clientJobFeedback', 'opsJobFeedback', 'cover', 'settings', 'outreach', 'preview', 'customStatuses', 'filters', 'bankClient', 'qaSearch'];
 
+  // The Question Bank opens independently of the Tracker, using the same
+  // private, one-time handoff pattern as the existing job detail tabs.
+  const questionTabRequests = new Map();
+  const linkedQuestionTabs = new Set();
+  let questionTabPort = null;
+  function parseQuestionHash(hash = location.hash) {
+    const match = /^#question-bank\/([a-z0-9]+)(?:\?(.*))?$/.exec(hash);
+    if (!match) return null;
+    const params = new URLSearchParams(match[2] || '');
+    return { clientId: match[1], handoff: params.get('handoff') || '', view: params.get('view') || '' };
+  }
+  function openQuestionBankNewTab(clientId) {
+    const client = visibleClients().find(c => c.id === clientId);
+    if (!client) { showToast('Choose an assigned client first', true); return false; }
+    try {
+      const token = jobTabToken();
+      const url = new URL(location.href);
+      url.hash = `question-bank/${client.id}?handoff=${token}`;
+      const child = window.open(url.href, '_blank');
+      if (!child) { showToast('Your browser blocked the new tab. Allow pop-ups and try again.', true); return false; }
+      questionTabRequests.set(token, { child, clientId, userId: authenticatedUser().id, viewingAs: state.viewingAs });
+      setTimeout(() => questionTabRequests.delete(token), 30000);
+      return true;
+    } catch (_) { showToast('Could not open the Question Bank in a new tab. The Tracker is still open.', true); return false; }
+  }
+  function validQuestionTab(entry) {
+    return authenticatedUser().id === entry.userId && canViewAs(entry.viewingAs) &&
+      clientVisibleFor(entry.clientId, entry.viewingAs);
+  }
+  function syncLinkedQuestionTabs(clientId) {
+    for (const entry of linkedQuestionTabs) {
+      if (entry.child.closed || !validQuestionTab(entry)) {
+        entry.port.postMessage({ type: 'access-ended' });
+        entry.port.close(); linkedQuestionTabs.delete(entry); continue;
+      }
+      if (entry.clientId === clientId) entry.port.postMessage({ type: 'questions', rows: state.qa[clientId] });
+    }
+  }
+  function handleQuestionTabRequest(event) {
+    const request = event.data;
+    if (request?.type !== 'interviewSurge:request-question-context' || typeof request.token !== 'string') return;
+    if (event.origin !== location.origin && !(location.protocol === 'file:' && event.origin === 'null')) return;
+    const entry = questionTabRequests.get(request.token);
+    const port = event.ports?.[0];
+    if (!entry || event.source !== entry.child || request.clientId !== entry.clientId || !port) return;
+    questionTabRequests.delete(request.token);
+    if (!validQuestionTab(entry)) { port.postMessage({ type: 'access-ended' }); port.close(); return; }
+    entry.port = port;
+    linkedQuestionTabs.add(entry);
+    port.onmessage = ({data}) => {
+      if (!validQuestionTab(entry)) { syncLinkedQuestionTabs(entry.clientId); return; }
+      if (data?.type !== 'add-question' || typeof data.question !== 'string') return;
+      const q = data.question.trim();
+      if (!q || /why|interested|this (role|job|company|position)|motivat/i.test(q)) return;
+      const rows = state.qa[entry.clientId];
+      if (!rows.some(r => questionKey(r[0]) === questionKey(q))) rows.push([q, PENDING_ANSWER]);
+      syncLinkedQuestionTabs(entry.clientId);
+      if (state.view === 'question-tab' || state.view === 'bank' || (state.view === 'queues' && state.filters.section === 'profile')) render();
+    };
+    port.postMessage({ type: 'question-context', token: request.token, clientId: entry.clientId,
+      userId: entry.userId, viewingAs: entry.viewingAs, assign: state.assign, rows: state.qa[entry.clientId] });
+  }
+  function requestQuestionTabContext(request) {
+    return new Promise(resolve => {
+      if (!window.opener || !request.handoff) { resolve(null); return; }
+      let channel;
+      try { channel = new MessageChannel(); } catch (_) { resolve(null); return; }
+      let finished = false;
+      let timer;
+      const finish = context => {
+        if (finished) return;
+        finished = true; clearTimeout(timer);
+        if (context) questionTabPort = channel.port1; else channel.port1.close();
+        try { window.opener = null; } catch (_) {}
+        resolve(context);
+      };
+      channel.port1.onmessage = ({data}) => {
+        if (!finished) {
+          if (data?.type === 'question-context' && data.token === request.handoff && data.clientId === request.clientId) finish(data);
+          else if (data?.type === 'access-ended') finish(null);
+          return;
+        }
+        if (data?.type === 'access-ended') {
+          state.questionTabClient = ''; questionTabPort?.close(); questionTabPort = null;
+          history.replaceState(null, '', '#question-bank/unavailable'); route();
+        } else if (data?.type === 'questions' && Array.isArray(data.rows) && selectedQAClient()?.id === request.clientId && state.view === 'question-tab') {
+          state.qa[request.clientId] = data.rows; render();
+        }
+      };
+      timer = setTimeout(() => finish(null), 5000);
+      try { window.opener.postMessage({ type: 'interviewSurge:request-question-context', token: request.handoff, clientId: request.clientId }, jobTabOrigin(), [channel.port2]); }
+      catch (_) { finish(null); }
+    });
+  }
+  function applyQuestionTabContext(request, context) {
+    if (!context || context.clientId !== request.clientId || !findClient(request.clientId) ||
+        !knownUser(context.userId) || !canViewAs(context.viewingAs) || !context.assign || !Array.isArray(context.rows) ||
+        context.userId !== authenticatedUser().id || !canViewAs(context.viewingAs) || !clientVisibleFor(request.clientId, context.viewingAs)) return false;
+    authenticatedSession = makeDemoSession(context.userId);
+    sessionWrite(DEMO_SESSION_KEY, context.userId);
+    state.viewingAs = context.viewingAs;
+    state.assign = context.assign;
+    state.qa[request.clientId] = context.rows;
+    return true;
+  }
+
   function parseJobHash(hash = location.hash) {
     const match = /^#job\/(\d+)(?:\?(.*))?$/.exec(hash);
     if (!match) return null;
@@ -1646,7 +1996,7 @@
   function openJobNewTab(id) {
     const app = visibleApps().find(a => a.id === Number(id));
     if (!app || app.status === 'unclaimed') {
-      showToast('Claim this job to unlock its details', true);
+      showToast('Start this assigned job to unlock its details', true);
       return false;
     }
     try {
@@ -1675,7 +2025,7 @@
     const port = event.ports?.[0];
     if (!entry || event.source !== entry.child || Number(request.jobId) !== entry.context.jobId || !port) return;
     jobTabRequests.delete(request.token);
-    if (!viewableApp(request.jobId)) { port.close(); return; }
+    if (authenticatedUser().id !== entry.context.userId || !viewableApp(request.jobId)) { port.close(); return; }
     // The transferred port belongs to the requesting document, even on file://.
     port.postMessage({ type: 'interviewSurge:job-context', token: request.token, context: entry.context });
     port.close();
@@ -1708,26 +2058,17 @@
   }
 
   function applyJobTabContext(request, context) {
-    if (!context || context.jobId !== request.id || !knownUser(context.userId) || !knownUser(context.viewingAs)) return false;
-    if (context.viewingAs === 'admin' && context.userId !== 'admin') return false;
+    if (!context || context.jobId !== request.id || !knownUser(context.userId) || !canViewAs(context.viewingAs)) return false;
+    if (context.userId !== authenticatedUser().id || !canViewAs(context.viewingAs)) return false;
     const data = context.data;
     if (!data || !data.assign) return false;
+    refreshAllocations(); restoreDemoClaims();
     const job = findApplication(request.id);
     if (job?.clientId !== context.clientId) return false;
     if (!job || !isClientApproved(job) ||
-        (context.viewingAs !== 'admin' && !data.assign[job.clientId]?.includes(context.viewingAs))) return false;
+        !appsForView(context.viewingAs).some(a => a.id === job.id)) return false;
     // A parent tab never supplies approval; only local Ops data can be handed off.
-    const local = context.localClaim;
-    if (job.status === 'unclaimed' && local && local.company === job.company && local.title === job.title &&
-        knownUser(local.claim?.claimed_by) && Number.isFinite(local.claim.claimed_at) && local.claim.claimed_at > 0 &&
-        local.claim.claimed_by_name === userDirectory[local.claim.claimed_by].name) {
-      setClaimRecord(job, userDirectory[local.claim.claimed_by], local.claim.claimed_at, true);
-      job.status = 'in_progress';
-      if (Object.prototype.hasOwnProperty.call(STATE_META, local.status) && local.status !== 'unclaimed') job.status = local.status;
-      job.reason = typeof local.reason === 'string' ? local.reason : '';
-      if (FINAL.includes(job.status) && Number.isFinite(local.doneAt)) job.doneAt = local.doneAt;
-      persistDemoClaim(job);
-    }
+    // Shared execution state is loaded from storage; a stale tab snapshot cannot overwrite it.
     if (job.status === 'unclaimed') return false;
     // Install custom progress labels before rendering hydrated applications.
     for (const item of data.customStatuses || []) {
@@ -1745,7 +2086,6 @@
     for (const app of state.applications) {
       if (!app.claimRecord || !knownUser(app.claimRecord.claimed_by)) continue;
       setClaimRecord(app, userDirectory[app.claimRecord.claimed_by], app.claimRecord.claimed_at, !!app.claimedInDemoSession);
-      persistDemoClaim(app);
     }
     return true;
   }
@@ -1756,12 +2096,14 @@
     closeCustomCVs();
     closeRecruiterEmail();
     const h = location.hash;
+    const requestedQuestion = parseQuestionHash(h);
+    if (requestedQuestion) state.questionTabClient = requestedQuestion.clientId;
     const requestedJob = parseJobHash(h);
     const job = requestedJob ? findApplication(requestedJob.id) : null;
-    const jobOk = job && isClientApproved(job) && job.status !== 'unclaimed' && visibleClients().some((c) => c.id === job.clientId);
+    const jobOk = job && isClientApproved(job) && job.status !== 'unclaimed' && visibleApps().some(a => a.id === job.id);
     if (jobOk) state.jobId = job.id;
     const v = h.slice(1);
-    state.view = jobOk ? 'job' : requestedJob ? 'queues' : ['queues', 'bank', 'notifications', 'reports', 'guide', 'settings'].includes(v) ? v : v === 'access' && isAuthenticatedAdmin() ? 'access' : 'overview';
+    state.view = requestedQuestion ? 'question-tab' : jobOk ? 'job' : requestedJob ? 'queues' : ['queues', 'bank', 'notifications', 'reports', 'guide', 'settings'].includes(v) ? v : v === 'access' && canManageAssignments() ? 'access' : 'overview';
     window.scrollTo(0, 0);
     if (!state.sidebarPinned && state.drawerOpen) state.drawerOpen = false;
     syncSidebar();
@@ -1789,9 +2131,9 @@
     ].map(csvCell).join(','));
     const csv = [header, ...lines].join('\n');
     const blocked = () => showToast('Clipboard is blocked in this view');
-
+    const cid = state.filters.clientId;
     try {
-      navigator.clipboard.writeText(csv).then(() => showToast(`Copied ${jobs.length} rows as CSV`), blocked);
+      navigator.clipboard.writeText(csv).then(() => { log(null, `Exported ${jobs.length} tracker rows as CSV`, cid); showToast(`Copied ${jobs.length} rows as CSV`); }, blocked);
     } catch (_) {
       blocked();
     }
@@ -1820,7 +2162,7 @@
 
   /** Table cell: an editable combobox for claimed, non-final rows; a plain badge otherwise. */
   function statusCell(app) {
-    if (app.status === 'unclaimed' || FINAL.includes(app.status)) return statusBadge(app.status);
+    if (!canExecute(app) || app.status === 'unclaimed' || FINAL.includes(app.status)) return statusBadge(app.status);
     const [label, tone] = STATE_META[app.status];
     return `<div class="sc" data-action="status-cell">
       <input class="sc-in ${tone}" type="text" maxlength="${STATUS_MAX_LENGTH}" value="${escapeHtml(label)}" data-status-id="${app.id}" autocomplete="off" spellcheck="false" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="status-pop" aria-label="Progress for ${escapeHtml(app.company)}: choose or type your own" title="Choose progress or type your own, then press Enter">
@@ -1864,7 +2206,7 @@
 
   function openStatusPop(input, query = '') {
     const app = findApplication(input.dataset.statusId);
-    if (!app) return;
+    if (!app || !canExecute(app) || !viewableApp(app.id)) return;
     const switching = statusUi.id !== app.id;
     statusUi.id = app.id;
     statusUi.typed = query !== '';
@@ -1912,7 +2254,9 @@
   }
 
   function applyStatusOption(app, opt, navigate) {
-    if (!app || !viewableApp(app.id) || !isClientApproved(app) || app.status === 'unclaimed' || FINAL.includes(app.status)) return false;
+    refreshAllocations();
+    restoreDemoClaims();
+    if (!app || !canExecute(app) || !viewableApp(app.id) || app.status === 'unclaimed' || FINAL.includes(app.status)) return false;
     let reason = opt.reason || '';
     if (opt.st === app.status && reason === (app.reason || '')) return false;
     if ((opt.evidence || NEEDS_EVIDENCE.includes(opt.st)) && !app.evidence.some(e => e.blob instanceof Blob)) {
@@ -1926,9 +2270,10 @@
     }
     app.status = opt.st;
     app.reason = reason;
-    if (FINAL.includes(opt.st)) app.doneAt = Date.now();
+    const at = Date.now();
+    if (FINAL.includes(opt.st)) app.doneAt = at;
     persistDemoClaim(app);
-    log(app, `Status: ${opt.label}`);
+    recordActivity(app, `Status: ${opt.label}${reason ? ' — ' + reason : ''}`, app.clientId, {at, progressStatus: opt.st});
     showToast(`${app.company} marked ${opt.label}`);
     render();
     return true;
@@ -1943,7 +2288,7 @@
     if (!opt) {
       const built = Object.entries(STATE_META).find(([, m]) => m[0].toLowerCase() === low);
       if (built) {
-        if (built[0] === 'unclaimed') { showToast('Use Claim to take a job. It cannot be set as a status.', true); return false; }
+        if (built[0] === 'unclaimed') { showToast('Use Start on your assigned job. It cannot be set as a status.', true); return false; }
         opt = { st: built[0], label: built[1][0], evidence: NEEDS_EVIDENCE.includes(built[0]) };
       }
     }
@@ -2011,11 +2356,19 @@
   }
 
   function restoreOpsJobFeedback() {
-    try { state.opsJobFeedback = normalizeOpsJobFeedback(JSON.parse(sessionRead(DEMO_JOB_FEEDBACK_KEY) || '[]')); }
+    try { state.opsJobFeedback = normalizeOpsJobFeedback(JSON.parse((DEMO_APPROVAL_MODE ? localStorage.getItem(DEMO_JOB_FEEDBACK_KEY) : null) || sessionRead(DEMO_JOB_FEEDBACK_KEY) || '[]')); }
     catch (_) { state.opsJobFeedback = []; }
   }
 
   function persistOpsJobFeedback() {
+    if (DEMO_APPROVAL_MODE) {
+      try {
+        const previous = normalizeOpsJobFeedback(JSON.parse(localStorage.getItem(DEMO_JOB_FEEDBACK_KEY) || '[]'));
+        const merged = new Map([...previous,...state.opsJobFeedback].map(f=>[JSON.stringify([f.appId,f.authorId,f.savedAt,f.text]),f]));
+        state.opsJobFeedback = [...merged.values()];
+        localStorage.setItem(DEMO_JOB_FEEDBACK_KEY, JSON.stringify(state.opsJobFeedback)); return true;
+      } catch (_) { /* fall back to the existing tab-local storage */ }
+    }
     return sessionWrite(DEMO_JOB_FEEDBACK_KEY, JSON.stringify(state.opsJobFeedback));
   }
 
@@ -2035,11 +2388,12 @@
     const app = activeJobFeedback && actor.id === activeJobFeedback.actorId &&
       visibleApps().find(a => a.id === activeJobFeedback.appId && a.clientId === activeJobFeedback.clientId);
     const text = $('job-feedback-text').value.trim();
-    if (!app || !$('job-feedback-dialog').open || !text || text.length > JOB_FEEDBACK_MAX) return false;
+    refreshAllocations();
+    if (!app || !canExecute(app) || !$('job-feedback-dialog').open || !text || text.length > JOB_FEEDBACK_MAX) return false;
     state.opsJobFeedback.push({appId: app.id, clientId: app.clientId, company: app.company, title: app.title,
       authorId: actor.id, authorName: actor.name, text, savedAt: Date.now()});
     const stored = persistOpsJobFeedback();
-    log(app, 'Saved Ops feedback');
+    log(app, `Saved Ops feedback: ${text}`);
     $('job-feedback-text').value = '';
     updateJobFeedbackComposer();
     renderSavedJobFeedback(app);
@@ -2078,7 +2432,6 @@
   // Build a valid one-page PDF with only the data available in this offline demo.
   // The file is explicitly a placeholder, not an invented résumé.
   function buildDemoCVPdf(client, app) {
-    const pdfText = (value) => String(value).normalize('NFKD').replace(/[^\x20-\x7e]/g, '-').replace(/([\\()])/g, '\\$1');
     const rows = [
       [21, 'F2', 'Custom CV - DEMO PREVIEW', 752],
       [15, 'F2', client.name, 713],
@@ -2093,6 +2446,11 @@
       [11, 'F1', 'The actual customised CV will be loaded from the CV database.', 469],
       [10, 'F1', 'Reference: job #' + app.id + ' | Not an application-ready resume', 48],
     ];
+    return buildCVPreviewPdf(rows);
+  }
+
+  function buildCVPreviewPdf(rows) {
+    const pdfText = (value) => String(value).normalize('NFKD').replace(/[^\x20-\x7e]/g, '-').replace(/([\\()])/g, '\\$1');
     const stream = rows.map(([size, font, line, y]) => `BT /${font} ${size} Tf 1 0 0 1 50 ${y} Tm (${pdfText(line)}) Tj ET`).join('\n') + '\n';
     const objects = [
       '<< /Type /Catalog /Pages 2 0 R >>',
@@ -2180,9 +2538,38 @@
   // Keep the existing claim-to-unlock rule for Tracker actions.
   function renderCustomCVControls(app, detail = false) {
     const company = escapeHtml(app.company);
-    if (app.status === 'unclaimed') return '<span class="tracker-cv-controls"><button class="ib" type="button" disabled title="Claim to unlock" aria-label="Claim to unlock custom CV">'+icon('eye')+'</button><button class="ib" type="button" disabled title="Claim to unlock" aria-label="Claim to download custom CV">'+icon('download')+'</button></span>';
+    if (app.status === 'unclaimed') return '<span class="tracker-cv-controls"><button class="ib" type="button" disabled title="Start to unlock" aria-label="Start to unlock custom CV">'+icon('eye')+'</button><button class="ib" type="button" disabled title="Start to unlock" aria-label="Start to download custom CV">'+icon('download')+'</button></span>';
     const doc = demoCVDocument(findClient(app.clientId), app);
-    return `<span class="tracker-cv-controls"><a class="tracker-doc-link ${detail ? 'btn' : 'ib'}" data-doc-link href="${doc.previewUrl}" target="_blank" rel="noopener" title="View custom CV (demo)" aria-label="View custom CV for ${company}">${icon('eye')}${detail ? 'Open custom CV' : ''}</a><a class="tracker-doc-link ${detail ? 'btn' : 'ib'}" data-doc-link href="${doc.pdfUrl}" download="${escapeHtml(doc.filename)}" title="Download custom CV PDF (demo)" aria-label="Download custom CV for ${company}">${icon('download')}${detail ? 'Download PDF' : ''}</a></span>`;
+    return `<span class="tracker-cv-controls"><a class="tracker-doc-link ${detail ? 'btn' : 'ib'}" data-doc-link data-activity-job="${app.id}" data-activity-label="Opened custom CV preview" href="${doc.previewUrl}" target="_blank" rel="noopener" title="View custom CV (demo)" aria-label="View custom CV for ${company}">${icon('eye')}${detail ? 'Open custom CV' : ''}</a><a class="tracker-doc-link ${detail ? 'btn' : 'ib'}" data-doc-link data-activity-job="${app.id}" data-activity-label="Requested custom CV download" href="${doc.pdfUrl}" download="${escapeHtml(doc.filename)}" title="Download custom CV PDF (demo)" aria-label="Download custom CV for ${company}">${icon('download')}${detail ? 'Download PDF' : ''}</a></span>`;
+  }
+
+  // A base CV belongs to a client persona, not to a particular company/job.
+  // Only demo records get a clearly labelled metadata-only preview. Real CVs
+  // require the authorized CV storage integration, which is not connected.
+  const personaBaseCVDocuments = new Map();
+  function renderPersonaBaseCVControls(client, app) {
+    if (!app.demoFixture || !client.roles.includes(app.role)) return '<span class="queue-field-missing">CV unavailable</span>';
+    const key = JSON.stringify([client.id, app.role]);
+    if (!personaBaseCVDocuments.has(key)) {
+      const pdf = buildCVPreviewPdf([
+        [21, 'F2', 'Base CV - DEMO PREVIEW', 752],
+        [15, 'F2', client.name, 713],
+        [12, 'F1', 'Persona: ' + app.role, 679],
+        [12, 'F2', 'Resume content unavailable', 631],
+        [11, 'F1', 'This demo contains only the selected client and persona.', 607],
+        [11, 'F1', 'The actual base CV requires the connected CV database.', 589],
+        [10, 'F1', 'Not an application-ready resume', 48],
+      ]);
+      const slug = [client.name, app.role].join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      personaBaseCVDocuments.set(key, {
+        previewUrl: URL.createObjectURL(new Blob([pdf], {type: 'application/pdf'})),
+        pdfUrl: 'data:application/pdf;base64,' + btoa(pdf),
+        filename: `${slug}-base-cv-demo.pdf`,
+      });
+    }
+    const doc = personaBaseCVDocuments.get(key);
+    const role = escapeHtml(app.role);
+    return `<span class="tracker-cv-controls"><a class="tracker-doc-link btn" data-doc-link data-activity-job="${app.id}" data-activity-label="Opened persona base CV preview" href="${doc.previewUrl}" target="_blank" rel="noopener" title="View base CV for ${role} (demo)" aria-label="View base CV for ${role}">${icon('eye')}Open base CV</a><a class="tracker-doc-link btn" data-doc-link data-activity-job="${app.id}" data-activity-label="Requested persona base CV download" href="${doc.pdfUrl}" download="${escapeHtml(doc.filename)}" title="Download base CV for ${role} (demo)" aria-label="Download base CV for ${role}">${icon('download')}Download PDF</a></span>`;
   }
 
   // Uploaded evidence has real file bytes, not just a filename. Seeded records
@@ -2202,14 +2589,14 @@
   }
 
   function renderEvidenceFiles(app, detail = false) {
-    if (app.status === 'unclaimed') return '<span class="queue-field-missing" title="Claim to attach or view evidence">—</span>';
+    if (app.status === 'unclaimed') return '<span class="queue-field-missing" title="Start to attach or view evidence">—</span>';
     const items = app.evidence.map((e) => {
       const name = escapeHtml(e.name);
       if (!(e.blob instanceof Blob)) return `<div class="evidence-unavailable" title="Only the filename was present in the original demo. Attach the real file."><strong>${name}</strong>File unavailable</div>`;
       const url = evidenceDocumentUrl(e);
-      return `<div><div class="evidence-file-line"><a class="tracker-doc-link evidence-filename" data-doc-link href="${url}" target="_blank" rel="noopener" title="Open ${name}" aria-label="Open evidence file ${name}">${icon('file')}<span>${name}</span></a><a class="tracker-doc-link ib" data-doc-link href="${url}" download="${name}" title="Download ${name}" aria-label="Download evidence file ${name}">${icon('download')}</a></div>${detail ? `<div class="evidence-file-meta">${escapeHtml(e.t)} · ${escapeHtml(e.by)} · ${fileSize(e.blob.size)}</div>` : ''}</div>`;
+      return `<div><div class="evidence-file-line"><a class="tracker-doc-link evidence-filename" data-doc-link data-activity-job="${app.id}" data-activity-label="Opened evidence file: ${name}" href="${url}" target="_blank" rel="noopener" title="Open ${name}" aria-label="Open evidence file ${name}">${icon('file')}<span>${name}</span></a><a class="tracker-doc-link ib" data-doc-link data-activity-job="${app.id}" data-activity-label="Requested evidence download: ${name}" href="${url}" download="${name}" title="Download ${name}" aria-label="Download evidence file ${name}">${icon('download')}</a></div>${detail ? `<div class="evidence-file-meta">${escapeHtml(e.t)} · ${escapeHtml(e.by)} · ${fileSize(e.blob.size)}</div>` : ''}</div>`;
     }).join('');
-    return `<div class="${detail ? 'evidence-detail' : ''}"><div class="evidence-file-list">${items || '<span class="queue-field-missing">No evidence</span>'}<button type="button" class="tracker-evidence-upload" data-action="attach-evidence" data-id="${app.id}" aria-label="Attach evidence for ${escapeHtml(app.company)}">${icon('upload')}Add file</button></div></div>`;
+    return `<div class="${detail ? 'evidence-detail' : ''}"><div class="evidence-file-list">${items || '<span class="queue-field-missing">No evidence</span>'}${canExecute(app) ? `<button type="button" class="tracker-evidence-upload" data-action="attach-evidence" data-id="${app.id}" aria-label="Attach evidence for ${escapeHtml(app.company)}">${icon('upload')}Add file</button>` : ''}</div></div>`;
   }
 
   function evidenceDB() {
@@ -2275,7 +2662,8 @@
   }
 
   function chooseEvidence(app) {
-    if (!app || app.status === 'unclaimed') return showToast('Claim this job before adding evidence.', true);
+    refreshAllocations();
+    if (!app || !canExecute(app) || app.status === 'unclaimed') return showToast('Only the assigned Ops person can add evidence after starting the job.', true);
     const input = $('tracker-evidence-input');
     evidenceTarget = app.id;
     input.value = '';
@@ -2287,7 +2675,8 @@
     const files = Array.from(input.files || []);
     input.value = '';
     evidenceTarget = null;
-    if (!app || app.status === 'unclaimed' || !files.length) return;
+    refreshAllocations();
+    if (!app || !canExecute(app) || app.status === 'unclaimed' || !files.length) return;
     let added = 0;
     for (const file of files) {
       const record = makeEvidenceRecord(app, file);
@@ -2381,7 +2770,8 @@
     const editing = originalPostEdit;
     const app = editing && editing.actorId === authenticatedUser().id && viewableApp(editing.appId);
     const url = updateOriginalPostEditor();
-    if (!app || app.clientId !== editing.clientId || app.status === 'unclaimed' || !url || !$('original-post-dialog').open) return false;
+    refreshAllocations();
+    if (!app || !canExecute(app) || app.clientId !== editing.clientId || app.status === 'unclaimed' || !url || !$('original-post-dialog').open) return false;
     const saved = rememberOriginalPostUrl(app, url);
     log(app, 'Saved original job posting link');
     closeOriginalPostEditor();
@@ -2403,6 +2793,7 @@
     if (!url) return openOriginalPostEditor(app);
     // Open the exact URL with no opener relationship to the external site.
     window.open(url, '_blank', 'noopener,noreferrer');
+    log(app, 'Opened original job posting');
     return true;
   }
 
@@ -2684,7 +3075,9 @@
     gmailConnectionUI();
     $('recruiter-email-status').textContent = 'Creating a Gmail draft with the PDF attached…';
     try {
+      const draftActor = authenticatedUser();
       const created = await createAttachedGmailDraft(draft, doc, token);
+      recordActivity(app, 'Created Gmail recruiter draft with CV attached (not sent)', app.clientId, {who: draftActor.name, whoId: draftActor.id});
       if (generation === gmailConnection.generation) gmailCreatedDrafts.set(app.id, { signature, id: created.id });
       if (recruiterEmailAppId === app.id) {
         $('recruiter-gmail-drafts-link').hidden = false;
@@ -2819,7 +3212,7 @@
     // No database is connected yet, so anything that needs a stored document, URL or post fails with a clear error.
     cv(el) {
       const app = viewableApp(el.dataset.id);
-      if (!app || app.status === 'unclaimed') return showToast('Claim this job to unlock its custom CV.', true);
+      if (!app || app.status === 'unclaimed') return showToast('Start this assigned job to unlock its custom CV.', true);
       const doc = demoCVDocument(findClient(app.clientId), app);
       const opened = window.open(doc.previewUrl, '_blank');
       if (opened) opened.opener = null;
@@ -2842,6 +3235,7 @@
     },
     export: exportCsv,
     section(el) {
+      if (el.dataset.id === 'profile') { openQuestionBankNewTab(state.filters.clientId); return; }
       state.filters.section = el.dataset.id;
       render();
     },
@@ -2857,65 +3251,53 @@
     'open-job'(el) {
       const a = viewableApp(el.dataset.id);
       if (!a) return showToast('Client approval is no longer available.', true);
-      if (a.status === 'unclaimed') return showToast('Claim this job to unlock its details');
+      if (a.status === 'unclaimed') return showToast('Start this assigned job to unlock its details');
       location.hash = `job/${a.id}`;
     },
     back: openQueues,
     'refresh-approvals'() { refreshClientApprovals().then(ok => showToast(ok ? 'Client approvals refreshed' : 'Client approval source is not available', !ok)); },
-    claim(el) {
-      const id = el.dataset.id;
-      refreshClientApprovals().then(ok => {
-        if (ok) claimJob(id);
-        else showToast('Cannot claim: current client approval could not be confirmed.', true);
-      });
-    },
+    'start-assigned'(el) { startAssignedJob(el.dataset.id); },
+    'claim-head-job'(el) { claimHeadJob(el.dataset.id); },
+    'assign-job'(el) { openAssignmentDialog([Number(el.dataset.id)]); },
+    'assign-selected'() { openAssignmentDialog([...document.querySelectorAll('#assignment-list input[data-assignment-id]:checked')].map(el => Number(el.dataset.assignmentId))); },
+    'select-assignment-page'() { if (!canManageAssignments()) return; document.querySelectorAll('#assignment-list input[data-assignment-id]').forEach(el => {el.checked = true;}); },
+    'clear-assignment-selection'() { document.querySelectorAll('#assignment-list input[data-assignment-id]').forEach(el => {el.checked = false;}); },
+    'cancel-assignment'() { closeAssignmentDialog(); },
+    'confirm-assignment'() { confirmAssignments(); },
+
     'send-gmail'(el) { openRecruiterEmail(findApplication(el.dataset.id)); },
     basecv() { noData('The base CV could not be loaded'); },
-    'goto-profile'(el) {
-      state.filters = createFilters(el.dataset.id);
-      state.filters.section = 'profile';
-      state.bankClient = el.dataset.id;
-      state.qaSearch = '';
-      openQueues();
-    },
+    'goto-profile'(el) { openQuestionBankNewTab(el.dataset.id); },
     'add-qa'() {
       const client = selectedQAClient();
       if (!client) return showToast('Choose an assigned client first', true);
       const q = $('qa-q').value.trim();
-      const a = $('qa-a').value.trim() || PENDING_ANSWER;
       if (!q) return showToast('Enter a question');
       if (/why|interested|this (role|job|company|position)|motivat/i.test(q)) return showToast('Job-specific questions do not belong in the Question Bank');
       if (state.qa[client.id].some(r => questionKey(r[0]) === questionKey(q))) return showToast('This client already has that question', true);
-      state.qa[client.id].push([q, a]);
-      log(null, `Added profile question for ${client.name}`);
+      state.qa[client.id].push([q, PENDING_ANSWER]);
+      if (state.view === 'question-tab' && questionTabPort) questionTabPort.postMessage({ type: 'add-question', question: q });
+      syncLinkedQuestionTabs(client.id);
+      log(null, `Added client-specific question: ${q}`, client.id);
       state.qaSearch = '';
       render();
     },
-    webmail() { noData('The webmail link for this mailbox could not be opened'); },
-    reveal() { log(null, `Attempted to view ATS password for ${findClient(state.filters.clientId).name}`); noData('The ATS password could not be retrieved'); },
+    webmail() { log(null, 'Attempted to open career mailbox (not connected)', state.filters.clientId); noData('The webmail link for this mailbox could not be opened'); },
+    reveal() { log(null, `Attempted to view ATS password for ${findClient(state.filters.clientId).name}`, state.filters.clientId); noData('The ATS password could not be retrieved'); },
     'qa-copy'(el) {
       const client = selectedQAClient();
       const row = client && state.qa[client.id]?.[Number(el.dataset.i)];
       if (!row || !hasQAAnswer(row[1])) return;
       const blocked = () => showToast('Clipboard is blocked in this view', true);
-      try { navigator.clipboard.writeText(row[1]).then(() => showToast('Answer copied'), blocked); } catch (_) { blocked(); }
-    },
-    'qa-edit'(el) {
-      const client = selectedQAClient();
-      const row = client && state.qa[client.id]?.[Number(el.dataset.i)];
-      if (!row) return;
-      const v = window.prompt(`Update answer — ${client.name}`, hasQAAnswer(row[1]) ? row[1] : '');
-      if (v === null) return;
-      row[1] = v.trim() || PENDING_ANSWER;
-      log(null, `Updated profile answer for ${client.name}`);
-      render();
+      try { navigator.clipboard.writeText(row[1]).then(() => { log(null, `Copied answer to: ${row[0]}`, client.id); showToast('Answer copied'); }, blocked); } catch (_) { blocked(); }
     },
     'send-feedback'(el) {
-      if (el.dataset.app !== '' && !viewableApp(el.dataset.app)) return showToast('Client approval is no longer available.', true);
+      refreshAllocations();
+      if (!visibleClients().some(c => c.id === el.dataset.client) || (el.dataset.app !== '' && !canExecute(viewableApp(el.dataset.app)))) return showToast('This job or client is not assigned to you.', true);
       const text = $('fb-text').value.trim();
       if (!text) return showToast('Write a message first');
       state.feedback.unshift({ clientId: el.dataset.client, appId: el.dataset.app === '' ? null : Number(el.dataset.app), type: $('fb-type').value, text, t: stamp(), by: roleName(), reply: null });
-      log(el.dataset.app === '' ? null : findApplication(el.dataset.app), `${$('fb-type').value} raised for the client`);
+      log(el.dataset.app === '' ? null : findApplication(el.dataset.app), `${$('fb-type').value} raised: ${text}`, el.dataset.client);
       showToast('Recorded. It will sync to the client dashboard once a database is connected.');
       render();
     },
@@ -2923,7 +3305,7 @@
       if (!isAuthenticatedAdmin()) return showToast('Admin access is required.', true);
       const cid = el.dataset.client;
       (state.cover[cid] || []).forEach((id) => { state.assign[cid] = state.assign[cid].filter((x) => x !== id); });
-      log(null, `Ended temporary cover for ${findClient(cid).name}`);
+      log(null, `Ended temporary cover for ${findClient(cid).name}`, cid);
       state.cover[cid] = [];
       render();
     },
@@ -2932,7 +3314,7 @@
       const f = state.feedback[Number(el.dataset.i)];
       f.reply = 'Thanks, I have added the answer to my profile.';
       f.replyAt = stamp();
-      log(f.appId === null ? null : findApplication(f.appId), 'Client replied (demo)');
+      recordActivity(f.appId === null ? null : findApplication(f.appId), `Client replied (demo): ${f.reply}`, f.clientId, {who: 'Client (simulated)', whoId: 'client', kind: 'notification'});
       render();
     },
     'toggle-setting'(el) {
@@ -2944,14 +3326,22 @@
       const list = state.assign[el.dataset.client];
       const i = list.indexOf(el.dataset.ops);
       if (i < 0) list.push(el.dataset.ops); else list.splice(i, 1);
-      log(null, `${i < 0 ? 'Assigned' : 'Unassigned'} ${OPS[el.dataset.ops]} ${i < 0 ? 'to' : 'from'} ${findClient(el.dataset.client).name}`);
+      log(null, `${i < 0 ? 'Assigned' : 'Unassigned'} ${OPS[el.dataset.ops]} ${i < 0 ? 'to' : 'from'} ${findClient(el.dataset.client).name}`, el.dataset.client);
       render();
     },
   };
 
   function onClick(event) {
     // Native document links should open/download rather than trigger the row's job action.
-    if (event.target.closest('a[data-doc-link]')) return;
+    const docLink = event.target.closest('a[data-doc-link]');
+    if (docLink) {
+      const app = viewableApp(docLink.dataset.activityJob ?? recruiterEmailAppId);
+      if (docLink.dataset.activityJob !== undefined && !app) { event.preventDefault(); return; }
+      if (app && docLink.dataset.activityLabel) log(app, docLink.dataset.activityLabel);
+      else if (app && docLink.id === 'recruiter-email-download') log(app, 'Requested recruiter CV download');
+      else if (app && docLink.id === 'recruiter-email-draft') log(app, 'Requested recruiter email draft download');
+      return;
+    }
     const el = event.target.closest('[data-action]');
     if (!el || el.disabled) return;
     clickActions[el.dataset.action]?.(el);
@@ -3015,6 +3405,9 @@
       updateTrackerMinimum(target, true);
     } else if (target.id === 'tracker-evidence-input') {
       receiveEvidence(target);
+    } else if (target.id === 'assignment-filter') {
+      if (!canManageAssignments()) return;
+      state.assignmentFilter = target.value; render();
     } else if (target.id === 'role-select') {
       setViewingAs(target.value);
     } else if (target.id === 'progress-filter') {
@@ -3029,9 +3422,6 @@
       render();
     } else if (target.id === 'company-filter') {
       state.filters.company = target.value;
-      render();
-    } else if (target.id === 'application-type-filter') {
-      state.filters.applicationType = target.value;
       render();
     } else if (target.id === 'date-filter') {
       state.filters.date = target.value;
@@ -3053,7 +3443,7 @@
         state.assign[cid].push(id);
         (state.cover[cid] = state.cover[cid] || []).push(id);
       }
-      log(null, `Temporary cover: ${OPS[id]} for ${findClient(cid).name}`);
+      log(null, `Temporary cover: ${OPS[id]} for ${findClient(cid).name}`, cid);
       render();
     } else if (target.dataset.progressId !== undefined) {
       const app = findApplication(target.dataset.progressId);
@@ -3090,11 +3480,28 @@
       el.innerHTML = icon(el.dataset.icon);
     });
 
+    if (DEMO_APPROVAL_MODE) sessionWrite(DEMO_SESSION_KEY, authenticatedUser().id);
     await refreshClientApprovals(false);
     CLIENTS.forEach((c) => { state.qa[c.id] = createClientQuestionBank(c); });
     const requestedJob = parseJobHash();
+    const requestedQuestion = parseQuestionHash();
     let handoffFailed = false;
-    if (requestedJob?.handoff) {
+    let questionHandoffFailed = false;
+    if (requestedQuestion?.handoff) {
+      $('app').innerHTML = '<div class="card pad"><p class="mt">Loading the selected Question Bank…</p></div>';
+      const context = await requestQuestionTabContext(requestedQuestion);
+      const clean = new URL(location.href);
+      if (applyQuestionTabContext(requestedQuestion, context)) {
+        clean.hash = `question-bank/${requestedQuestion.clientId}?view=${encodeURIComponent(state.viewingAs)}`;
+      } else {
+        questionHandoffFailed = true;
+        questionTabPort?.close(); questionTabPort = null;
+        clean.hash = 'question-bank/unavailable';
+      }
+      history.replaceState(null, '', clean.href);
+    } else if (requestedQuestion?.view && canViewAs(requestedQuestion.view)) {
+      state.viewingAs = requestedQuestion.view;
+    } else if (requestedJob?.handoff) {
       $('app').innerHTML = '<div class="card pad"><p class="mt">Loading the selected job details…</p></div>';
       const context = await requestJobTabContext(requestedJob);
       if (applyJobTabContext(requestedJob, context)) {
@@ -3115,6 +3522,7 @@
     }
     syncIdentityUI();
 
+    $('assignment-dialog').addEventListener('cancel', event => { event.preventDefault(); closeAssignmentDialog(); });
     $('original-post-dialog').addEventListener('cancel', event => { event.preventDefault(); closeOriginalPostEditor(); });
     $('job-feedback-dialog').addEventListener('cancel', closeJobFeedback);
     $('recruiter-email-dialog').addEventListener('cancel', (event) => { event.preventDefault(); closeRecruiterEmail(true); });
@@ -3158,7 +3566,18 @@
       }
     }, 1000);
     window.addEventListener('message', handleJobTabRequest);
+    window.addEventListener('message', handleQuestionTabRequest);
     window.addEventListener('storage', event => {
+      if (DEMO_APPROVAL_MODE && event.key === DEMO_JOB_FEEDBACK_KEY) { restoreOpsJobFeedback(); render(); return; }
+      if (DEMO_APPROVAL_MODE && [ALLOCATION_KEY, DEMO_CLAIMS_KEY].includes(event.key)) {
+        refreshAllocations(); restoreDemoClaims(); loadActivity(); closeAssignmentDialog();
+        repaintApprovals(); return;
+      }
+      if (event.key === ACTIVITY_KEY && DEMO_APPROVAL_MODE) {
+        loadActivity();
+        if (state.view === 'overview' || (state.view === 'queues' && state.filters.section === 'feedback')) render();
+        return;
+      }
       if (event.key !== DEMO_ORIGINAL_POST_KEY) return;
       hydrateOriginalPostLinks();
       const app = recruiterEmailAppId === null ? null : viewableApp(recruiterEmailAppId);
@@ -3167,6 +3586,7 @@
 
     route();
     restoreEvidence();
+    if (questionHandoffFailed) showToast('Question Bank unavailable. Open it again from the client workspace.', true);
     if (handoffFailed) showToast('Job unavailable or approval could not be confirmed. Return to the Tracker.', true);
   }
 
