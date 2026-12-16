@@ -1,4 +1,3 @@
-
 /* ==========================================================================
    InterviewSurge Ops Control Center
    Table of contents
@@ -981,11 +980,11 @@ main { min-width: 0; max-width: 1440px; padding: 28px var(--page-gutter) 48px; g
 .tracker-extra-filters { padding-top: 0; align-items: flex-end; }
 .tracker-extra-filters .dl { min-width: 0; flex: 0 1 auto; }
 .tracker-extra-filters select { min-width: 132px; max-width: 100%; }
-.tracker-extra-filters #company-filter, .tracker-extra-filters #application-type-filter { min-width: 166px; }
+.tracker-extra-filters #company-filter { min-width: 166px; }
 .tracker-extra-filters input.tracker-minimum { flex: none; width: 140px; min-width: 0; max-width: 100%; }
 .tracker-extra-filters input.tracker-minimum[aria-invalid="true"] { border-color: var(--bad); }
 @media (max-width: 540px) { .tracker-extra-filters input.tracker-minimum { width: 100%; } }
-@media (max-width: 540px) { .tracker-extra-filters .dl { flex: 1 1 132px; } .tracker-extra-filters select, .tracker-extra-filters #company-filter, .tracker-extra-filters #application-type-filter { min-width: 0; width: 100%; } }
+@media (max-width: 540px) { .tracker-extra-filters .dl { flex: 1 1 132px; } .tracker-extra-filters select, .tracker-extra-filters #company-filter { min-width: 0; width: 100%; } }
 .tb .spacer { min-width: 0; flex: 1; }
 .tw { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-color: #b3b3b3 #f6f6f6; scrollbar-width: thin; }
 .tw::-webkit-scrollbar { height: 8px; }
@@ -1155,10 +1154,9 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 .progress-spark .trend-line { fill: none; stroke: var(--progress-accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .progress-foot { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .progress-pill { padding: 4px 10px; color: var(--mute); border: 1px solid var(--line); border-radius: 999px; font-size: 11px; line-height: 16px; background: var(--card); }
-.progress-curated { --progress-accent: #14849a; }
+.progress-assigned { --progress-accent: #3764bd; }
 .progress-applied { --progress-accent: #20834e; }
-.progress-cv { --progress-accent: #3764bd; }
-.progress-approved { --progress-accent: #c48a32; }
+.progress-blocked { --progress-accent: #b85555; }
 @media (max-width: 600px) {
   .progress-panel .sech { padding: 14px 16px; }
   .progress-body { padding: 0 16px 16px; }
@@ -1396,3 +1394,9 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 #original-post-url[aria-invalid="true"] { border-color:var(--bad); }
 @media(max-width:540px) { #logged-in-identity { min-width:0; padding-right:6px; } #logged-in-name { font-size:11px; } .me .av { display:none; } .me-text { min-width:70px; } }
 
+.activity-message { display: inline-block; max-width: 420px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+#assignment-dialog { width:min(880px,calc(100% - 28px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--line); border-radius:13px; background:var(--card); color:var(--text); color-scheme:light; box-shadow:0 10px 30px rgba(0,0,0,.12); }
+#assignment-dialog::backdrop { background:rgba(0,0,0,.38); }
+#assignment-dialog select, #assignment-dialog textarea { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; }
+#assignment-bulk-target, #assignment-reason { width:100%; }
+#assignment-dialog-jobs td:first-child { white-space:normal; min-width:180px; }
