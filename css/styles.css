@@ -1400,3 +1400,7 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 #assignment-dialog select, #assignment-dialog textarea { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; }
 #assignment-bulk-target, #assignment-reason { width:100%; }
 #assignment-dialog-jobs td:first-child { white-space:normal; min-width:180px; }
+
+/* Role-gated controls use the existing dashboard component styles. */
+#job-feedback-save[hidden], .job-feedback-compose[hidden], #demo-login-password-row[hidden] { display:none !important; }
+#demo-login-password { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }

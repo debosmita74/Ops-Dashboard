@@ -174,8 +174,8 @@
 
   <dialog id="assignment-dialog" aria-labelledby="assignment-dialog-title">
     <div class="demo-login-body">
-      <h2 class="ct2" id="assignment-dialog-title">Confirm job assignment</h2>
-      <p>Choose a recipient for all selected jobs, or override the recipient for each job. Client, persona, status and previous history stay unchanged.</p>
+      <h2 class="ct2" id="assignment-dialog-title">Confirm client assignment</h2>
+      <p>Choose a recipient for all selected clients, or choose a different recipient for each client. All personas and jobs transfer together; statuses, documents and previous activity stay unchanged.</p>
       <label for="assignment-bulk-target">Bulk recipient</label><select id="assignment-bulk-target"></select>
       <div id="assignment-dialog-jobs" style="margin-top:12px"></div>
       <label for="assignment-reason">Reason for assignment / reassignment</label><textarea id="assignment-reason" rows="3" maxlength="500" placeholder="e.g. Leave coverage"></textarea>
@@ -185,13 +185,13 @@
   <dialog id="demo-login-dialog" aria-labelledby="demo-login-title">
     <div class="demo-login-body">
       <h2 class="ct2" id="demo-login-title">Switch demo login</h2>
-      <p>Supervisor-only demo session tester. Selecting a regular Ops user locks the session to that user. Use a fresh browser session to test another role. This is not a real account sign-in.</p>
+      <p id="demo-login-description">Supervisor-only demo session tester. Selecting a regular Ops user locks the session to that user. Use a fresh browser session to test another role. This is not a real account sign-in.</p>
       <p>Existing job claims retain their original claimant.</p>
       <label for="demo-login-select">Logged-in user</label>
-      <select id="demo-login-select"></select>
+      <select id="demo-login-select"></select><div id="demo-login-password-row" hidden><label for="demo-login-password">Password</label><input id="demo-login-password" type="password" autocomplete="current-password"></div>
       <div class="demo-login-actions">
         <button class="btn" type="button" data-action="close-demo-login">Cancel</button>
-        <button class="btn p" type="button" data-action="switch-demo-login">Switch demo login</button>
+        <button class="btn p" type="button" id="demo-login-submit" data-action="switch-demo-login">Switch demo login</button>
       </div>
     </div>
   </dialog>
