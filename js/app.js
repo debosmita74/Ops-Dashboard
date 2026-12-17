@@ -191,6 +191,8 @@
   // server from the authenticated session (never from a viewing-as field).
   const DEMO_APPROVAL_MODE = document.querySelector('meta[name="interviewsurge-client-approvals-mode"]')?.content?.trim() === 'demo'
     && !document.querySelector('meta[name="interviewsurge-client-approvals-endpoint"]')?.content?.trim();
+  const SERVER_MODE = document.querySelector('meta[name="interviewsurge-ops-server"]')?.content === 'enabled';
+  const SERVER_TOKEN_KEY = 'interviewSurge.ops.serverToken.v1';
   const DEMO_SESSION_KEY = 'interviewSurge.ops.assignmentDemoSession.v1';
   // Keep test records separate from any actual approval feed records.
   const DEMO_CLAIMS_KEY = DEMO_APPROVAL_MODE ? 'interviewSurge.ops.demoClaims.v1' : 'interviewSurge.ops.clientFeedClaims.v1';
@@ -206,10 +208,10 @@
     const user = knownUser(id) ? userDirectory[id] : id === 'ops_head' ? userDirectory.sunny : userDirectory.nivedita;
     return Object.freeze({ user, mode: 'demo' });
   }
-  let authenticatedSession = makeDemoSession(sessionRead(DEMO_SESSION_KEY) || 'admin');
+  let authenticatedSession = SERVER_MODE ? {user:{id:'anonymous',name:'Sign in',role:'anonymous'}} : makeDemoSession(sessionRead(DEMO_SESSION_KEY) || 'admin');
   const authenticatedUser = () => authenticatedSession.user;
   const isAuthenticatedAdmin = () => DEMO_APPROVAL_MODE && authenticatedUser().role === 'admin';
-  const canManageAssignments = () => DEMO_APPROVAL_MODE && ['admin', 'ops_head'].includes(authenticatedUser().role);
+  const canManageAssignments = () => DEMO_APPROVAL_MODE && ['admin','ops_head'].includes(authenticatedUser().role) && (!SERVER_MODE||state.approvalSync.status==='demo');
   // Sunny has one identity and two view scopes: personal workload and team oversight.
   const HEAD_TEAM_VIEW = 'ops_head_team';
   const isSupervisorView = id => id === 'admin' || id === HEAD_TEAM_VIEW;
@@ -226,7 +228,6 @@
     sidebarPinned: window.innerWidth >= DESKTOP_MIN_WIDTH,
     drawerOpen: false,
     viewingAs: authenticatedUser().id, // view-only filter; not the authenticated actor
-    assign: { sk: ['sunny'], mc: ['sunny'], er: ['nivedita'], dk: ['nivedita'], sa: ['rashmita'] },
     audit: [],
     jobId: null,
     qa: {},
@@ -235,7 +236,6 @@
     opsJobFeedback: [], // manually saved job-specific feedback from logged-in Ops users
     bankClient: '',
     questionTabClient: '',
-    cover: {},
     qaSearch: '',
     settings: { assign: true, blocked: true, client: true, outreach: true },
     outreach: [],
@@ -269,33 +269,58 @@
     return entry?.app === app ? entry.decision : null;
   }
   const isClientApproved = app => currentClientApproval(app)?.status === 'APPROVED';
-  // Job allocation is independent of client ownership and historical execution metadata.
-  const ALLOCATION_KEY = 'interviewSurge.ops.demoJobAllocation.v1';
-  let allocation = {};
-  const jobKey = app => `${app.clientId}/${app.id}`;
+  // One owner per client; job claims retain their original claimant and progress.
+  const INITIAL_CLIENT_OWNERS = Object.freeze({sk:'sunny',mc:'sunny',er:'nivedita',dk:'nivedita',sa:'rashmita'});
+  const ALLOCATION_KEY = 'interviewSurge.ops.demoClientOwnership.v2';
+  const CLIENT_DATA_KEY = 'interviewSurge.ops.demoClientData.v2';
+  let allocation = {}, allocationHistory = [];
   function readAllocations() {
-    if (!DEMO_APPROVAL_MODE) return {};
-    try { const x = JSON.parse(localStorage.getItem(ALLOCATION_KEY) || '{}'); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
-    catch (_) { return {}; }
+    try {
+      const saved = JSON.parse(localStorage.getItem(ALLOCATION_KEY) || '{}'), owners = {};
+      for (const c of CLIENTS) {
+        const e = saved?.owners?.[c.id];
+        if (e && (e.owner===null || isOps(e.owner)) && Number.isSafeInteger(e.version)) owners[c.id]=e;
+      }
+      return {owners,history:Array.isArray(saved?.history)?saved.history:[]};
+    } catch (_) {return {owners:{},history:[]};}
   }
-  function assignmentOwner(app) {
-    if (!app) return null;
-    const entry = allocation[jobKey(app)];
-    if (entry && entry.company === app.company && entry.title === app.title && entry.role === app.role && isOps(entry.owner)) return entry.owner;
-    // Existing approved demo rows inherit their original client assignment once;
-    // live mode never guesses ownership from client assignment or a claim.
-    return DEMO_APPROVAL_MODE ? (isOps(app.initialOwner) ? app.initialOwner : null) : null;
-  }
-  const assignmentName = app => OPS[assignmentOwner(app)] || 'Unassigned';
+  const clientOwner = cid => !DEMO_APPROVAL_MODE ? null : Object.prototype.hasOwnProperty.call(allocation,cid) ? allocation[cid].owner : SERVER_MODE ? null : INITIAL_CLIENT_OWNERS[cid] || null;
+  const clientVersion = cid => allocation[cid]?.version || 0;
+  const clientAssignmentName = cid => OPS[clientOwner(cid)] || 'Unassigned';
+  const assignmentOwner = app => app ? clientOwner(app.clientId) : null;
+  const assignmentName = app => app ? clientAssignmentName(app.clientId) : 'Unassigned';
   const allApprovedApps = () => DEMO_APPROVAL_MODE ? state.applications.filter(isClientApproved) : [];
-  const appsForView = id => canViewAs(id) ? allApprovedApps().filter(a => isSupervisorView(id) || assignmentOwner(a) === viewOwner(id)) : [];
+  const appsForView = id => canViewAs(id) ? allApprovedApps().filter(a=>isSupervisorView(id)||assignmentOwner(a)===viewOwner(id)) : [];
   const visibleApps = () => appsForView(state.viewingAs);
-  const clientVisibleFor = (cid, id) => canViewAs(id) && (isSupervisorView(id) || state.assign[cid]?.includes(viewOwner(id)) || appsForView(id).some(a => a.clientId === cid));
-  const visibleClients = () => CLIENTS.filter(c => clientVisibleFor(c.id, state.viewingAs));
-  const canExecute = app => DEMO_APPROVAL_MODE && isClientApproved(app) && isOps(authenticatedUser().id) && assignmentOwner(app) === authenticatedUser().id;
-  const canHeadClaim = app => DEMO_APPROVAL_MODE && authenticatedUser().role === 'ops_head' && isClientApproved(app) && app.status === 'unclaimed' && !assignmentOwner(app);
-  function refreshAllocations() { allocation = readAllocations(); }
-
+  const clientVisibleFor = (cid,id) => canViewAs(id) && !!findClient(cid) && (isSupervisorView(id)||clientOwner(cid)===viewOwner(id));
+  const visibleClients = () => CLIENTS.filter(c=>clientVisibleFor(c.id,state.viewingAs));
+  const canOperateClient = cid => DEMO_APPROVAL_MODE && isOps(authenticatedUser().id) && clientOwner(cid)===authenticatedUser().id && clientVisibleFor(cid,state.viewingAs);
+  const canExecute = app => !!app && isClientApproved(app) && canOperateClient(app.clientId);
+  const canClaim = app => canExecute(app) && app.status==='unclaimed' && !app.claimRecord;
+  function refreshAllocations() {
+    if (SERVER_MODE || !DEMO_APPROVAL_MODE) return;
+    const snapshot=readAllocations();allocation=snapshot.owners;allocationHistory=snapshot.history;
+  }
+  function withOwnershipLock(work) {
+    return navigator.locks?.request ? navigator.locks.request(ALLOCATION_KEY,work) : Promise.resolve().then(work);
+  }
+  function restoreClientData() {
+    if (SERVER_MODE || !DEMO_APPROVAL_MODE) return;
+    try {
+      const saved=JSON.parse(localStorage.getItem(CLIENT_DATA_KEY)||'{}');
+      for(const c of CLIENTS){
+        if(!Array.isArray(saved.qa?.[c.id]))continue;
+        const existing=state.qa[c.id]||[], keys=new Set(existing.map(r=>questionKey(r[0])));
+        for(const r of saved.qa[c.id]) if(Array.isArray(r)&&typeof r[0]==='string'&&r[1]===PENDING_ANSWER&&!keys.has(questionKey(r[0]))){existing.push(r);keys.add(questionKey(r[0]));}
+        state.qa[c.id]=existing;
+      }
+      if(Array.isArray(saved.feedback))state.feedback=saved.feedback;
+    }catch(_){}
+  }
+  function persistClientData(){
+    if(SERVER_MODE||!DEMO_APPROVAL_MODE)return;
+    try{localStorage.setItem(CLIENT_DATA_KEY,JSON.stringify({qa:state.qa,feedback:state.feedback}));}catch(_){}
+  }
 
   const roleName = () => authenticatedUser().name;
   // Client-scoped activity ledger. Demo persistence is local to this browser;
@@ -304,7 +329,7 @@
   const activityTime = time => new Date(time).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
   let activitySerial = 0;
   function loadActivity() {
-    if (!DEMO_APPROVAL_MODE) return;
+    if (!DEMO_APPROVAL_MODE || SERVER_MODE) return;
     let records = [];
     try { records = JSON.parse(window.localStorage.getItem(ACTIVITY_KEY) || sessionRead(ACTIVITY_KEY) || '[]'); }
     catch (_) { try { records = JSON.parse(sessionRead(ACTIVITY_KEY) || '[]'); } catch (_) {} }
@@ -315,16 +340,30 @@
           Number.isFinite(e.at) && typeof e.msg === 'string' && typeof e.who === 'string' &&
           ['activity', 'notification'].includes(e.kind)) merged.set(e.eventId, e);
     }
+    for (const e of allocationHistory) {
+      if (!findClient(e.clientId)||!isOps(e.owner)||!knownUser(e.actor)||!Number.isFinite(e.at)) continue;
+      const eventId='client-transfer:'+e.clientId+':'+e.version;
+      merged.set(eventId,{eventId,at:e.at,t:activityTime(e.at),clientId:e.clientId,who:userDirectory[e.actor].name,whoId:e.actor,appId:null,job:'',kind:'activity',tone:'',clientAssignment:true,previousOwner:e.previous,assignedTo:e.owner,jobIds:e.jobIds||[],
+        msg:`${e.previous?'Reassigned':'Assigned'}: ${findClient(e.clientId).name} · ${OPS[e.previous]||'Unassigned'} → ${OPS[e.owner]} · Reason: ${e.reason}`});
+    }
     state.audit = [...merged.values()].sort((a,b) => b.at - a.at);
   }
   function persistActivity() {
-    if (!DEMO_APPROVAL_MODE) return;
+    if (!DEMO_APPROVAL_MODE || SERVER_MODE) return;
     const data = JSON.stringify(state.audit);
     try { window.localStorage.setItem(ACTIVITY_KEY, data); }
     catch (_) { sessionWrite(ACTIVITY_KEY, data); }
   }
   function recordActivity(app, msg, clientId = app?.clientId, options = {}) {
     if (!CLIENTS.some(c => c.id === clientId)) return;
+    if(SERVER_MODE){
+      if(options.key && serverPendingNotifications.has(options.key))return;
+      if(!options.assignedTo&&!options.progressStatus&&authenticatedUser().role!=='anonymous'){
+        if(options.key)serverPendingNotifications.add(options.key);
+        serverRequest('activity',{clientId,jobId:app?.id??null,message:String(msg),kind:options.kind||'activity',key:options.key||null}).catch(()=>{if(options.key)serverPendingNotifications.delete(options.key);});
+      }
+      return;
+    }
     loadActivity();
     const at = options.at || Date.now();
     const eventId = options.key || (globalThis.crypto?.randomUUID?.() || `${at}-${++activitySerial}-${Math.random()}`);
@@ -340,9 +379,9 @@
   }
   const log = (app, msg, clientId = app?.clientId) => recordActivity(app, msg, clientId);
 
-  const assigneesHtml = (c) => {
-    const names = [...new Set(visibleApps().filter(a => a.clientId === c.id).map(assignmentOwner).filter(Boolean))].map(id => OPS[id]);
-    return names.length ? names.map((n, i) => `<span class="as"><i class="${i ? 'lt' : ''}">${n[0]}</i>${n}</span>`).join('') : '<span class="as">Unassigned</span>';
+  const assigneesHtml = c => {
+    const name=OPS[clientOwner(c.id)];
+    return name ? `<span class="as"><i>${name[0]}</i>${escapeHtml(name)}</span>` : '<span class="as">Unassigned</span>';
   };
   const card = (title, body) => `<div class="card pad"><h2 class="ct2">${title}</h2>${body}</div>`;
   const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
@@ -410,32 +449,33 @@
 
   const demoClaimRecords = new Map();
   function persistDemoClaim(app) {
-    if (!DEMO_APPROVAL_MODE || !app.claimRecord) return;
+    if(!DEMO_APPROVAL_MODE||SERVER_MODE||!app.claimRecord)return false;
     demoClaimRecords.set(app.id, {
       jobId: app.id, clientId: app.clientId, company: app.company, title: app.title,
       claim: app.claimRecord, status: app.status, statusLabel: STATE_META[app.status]?.[0],
-      reason: app.reason || '', doneAt: app.doneAt || null,
+      reason: app.reason || '', doneAt: app.doneAt || null, completedBy:app.completedBy||null,
     });
     try {
       const old = JSON.parse(localStorage.getItem(DEMO_CLAIMS_KEY) || '[]');
       const merged = new Map((Array.isArray(old) ? old : []).map(e => [e.jobId, e]));
       merged.set(app.id, demoClaimRecords.get(app.id));
-      localStorage.setItem(DEMO_CLAIMS_KEY, JSON.stringify([...merged.values()]));
-    } catch (_) { sessionWrite(DEMO_CLAIMS_KEY, JSON.stringify([...demoClaimRecords.values()])); }
+      localStorage.setItem(DEMO_CLAIMS_KEY,JSON.stringify([...merged.values()]));return true;
+    }catch(_){demoClaimRecords.delete(app.id);return false;}
   }
 
   function restoreDemoClaims() {
+    if(SERVER_MODE)return;
     let saved;
     try { saved = JSON.parse(localStorage.getItem(DEMO_CLAIMS_KEY) || sessionRead(DEMO_CLAIMS_KEY) || '[]'); } catch (_) { return; }
     if (!Array.isArray(saved)) return;
     for (const entry of saved) {
-      if (!entry || !entry.claim || !knownUser(entry.claim.claimed_by)) continue;
+      if (!entry || !entry.claim || !isOps(entry.claim.claimed_by)) continue;
       const app = findApplication(entry.jobId);
       if (!app || !isClientApproved(app) ||
           app.clientId !== entry.clientId || app.company !== entry.company || app.title !== entry.title) continue;
       const user = userDirectory[entry.claim.claimed_by];
       const time = Number(entry.claim.claimed_at);
-      if (!Number.isFinite(time) || time <= 0 || entry.claim.claimed_by_name !== user.name) continue;
+      if (!Number.isFinite(time) || time <= 0 || (entry.claim.claimed_by_name !== user.name && !(user.id==='sunny'&&entry.claim.claimed_by_name==='Sunny'))) continue;
       setClaimRecord(app, user, time, true);
       let status = entry.status;
       if (typeof status === 'string' && status.startsWith('custom:') && typeof entry.statusLabel === 'string') {
@@ -444,51 +484,29 @@
       }
       app.status = typeof status === 'string' && status !== 'unclaimed' && Object.prototype.hasOwnProperty.call(STATE_META, status) ? status : 'in_progress';
       app.reason = typeof entry.reason === 'string' ? entry.reason : '';
-      if (FINAL.includes(app.status)) app.doneAt = Number(entry.doneAt) || time;
+      if (FINAL.includes(app.status)){app.doneAt=Number(entry.doneAt)||time;app.completedBy=isOps(entry.completedBy)?entry.completedBy:entry.claim.claimed_by;}
       demoClaimRecords.set(app.id, entry);
     }
   }
 
-  // Starting work never allocates or transfers a job. Only the assigned Ops user can start.
-  function startAssignedJob(id) {
-    refreshAllocations();
-    restoreDemoClaims();
-    const app = findApplication(id);
-    if (!app || !canExecute(app) || app.status !== 'unclaimed') {
-      showToast('Only the assigned Ops person can start this job.', true); return false;
+  // Claiming an approved job does not allocate or transfer the client.
+  async function startAssignedJob(id) {
+    if(SERVER_MODE){
+      if(!canClaim(viewableApp(id)))return showToast('Only the assigned Ops person can claim this job.',true);
+      return serverMutation('claim',{jobId:Number(id)},'Job claimed successfully');
     }
-    setClaimRecord(app, authenticatedUser(), Date.now(), true);
-    app.status = 'in_progress';
-    persistDemoClaim(app);
-    log(app, authenticatedUser().role === 'ops_head' ? 'Claimed assigned job and started work' : 'Started assigned job');
-    render();
-    return true;
-  }
-
-
-  // The Head may claim an unallocated approved job for themself. Jobs owned by
-  // another agent must go through the existing confirmed reassignment workflow.
-  async function claimHeadJob(id) {
-    if (authenticatedUser().role !== 'ops_head' || !DEMO_APPROVAL_MODE) return false;
-    const apply = () => {
-      refreshAllocations(); restoreDemoClaims();
-      const app = findApplication(id);
-      if (!canHeadClaim(app)) { render(); showToast('This job is no longer available to claim.', true); return false; }
-      const at = Date.now();
-      const next = {...allocation, [jobKey(app)]: {owner:authenticatedUser().id, company:app.company, title:app.title, role:app.role, previous:null, actor:authenticatedUser().id, at, reason:'Ops Head claimed an unassigned job'}};
-      try { localStorage.setItem(ALLOCATION_KEY, JSON.stringify(next)); } catch (_) { showToast('Browser storage unavailable; no assignment was changed.', true); return false; }
-      allocation = next;
-      recordActivity(app, `Assigned: Unassigned → ${authenticatedUser().name} · Reason: Ops Head claimed an unassigned job`, app.clientId, {at, assignedTo: authenticatedUser().id});
-      setClaimRecord(app, authenticatedUser(), at, true);
-      app.status = 'in_progress';
-      persistDemoClaim(app);
-      recordActivity(app, 'Claimed job and started work', app.clientId, {at});
-      repaintApprovals();
-      showToast('Job claimed successfully');
-      return true;
-    };
-    try { return navigator.locks?.request ? await navigator.locks.request(ALLOCATION_KEY, apply) : apply(); }
-    catch (_) { showToast('Job could not be claimed.', true); return false; }
+    try{return await withOwnershipLock(()=>{
+      refreshAllocations();restoreDemoClaims();
+      const app=findApplication(id);
+      if(!canClaim(app)){showToast('Only the assigned Ops person can claim an available job.',true);repaintApprovals();return false;}
+      setClaimRecord(app,authenticatedUser(),Date.now(),true);
+      app.status='in_progress';
+      if(!persistDemoClaim(app)){
+        for(const k of ['claimRecord','claimedBy','claimedByName','claimedAt','claimedInDemoSession'])delete app[k];
+        app.status='unclaimed';showToast('Shared browser storage is unavailable; no claim was saved.',true);return false;
+      }
+      log(app,'Claimed job and started work');render();showToast('Job claimed successfully');return true;
+    });}catch(_){showToast('Job could not be claimed.',true);return false;}
   }
 
   function syncIdentityUI() {
@@ -496,8 +514,15 @@
     $('role-select').innerHTML = optionsHtml(viewOptions(), state.viewingAs);
     $('role-select').value = state.viewingAs;
     $('role-select').disabled = !canManageAssignments();
-    $('demo-login-switch').hidden = !canManageAssignments();
-    $('demo-login-switch').style.display = canManageAssignments() ? '' : 'none';
+    $('demo-login-switch').hidden = !SERVER_MODE&&!canManageAssignments();
+    $('demo-login-switch').style.display = SERVER_MODE||canManageAssignments()?'':'none';
+    if(SERVER_MODE){
+      $('demo-login-title').textContent='Sign in to Ops Dashboard';
+      $('demo-login-description').textContent='Use your assigned demo-server account and password. Viewing as never changes your authenticated role.';
+      $('demo-login-password-row').hidden=false;
+      $('demo-login-submit').textContent='Sign in';
+      $('demo-login-switch').title=authenticatedUser().role==='ops'?'Sign out':'Sign in / switch account';
+    }
   }
 
   function resetViewFilters() {
@@ -518,17 +543,24 @@
   }
 
   function openDemoLogin() {
-    if (!canManageAssignments()) return;
+    if (!SERVER_MODE&&!canManageAssignments()) return;
+    if(SERVER_MODE&&authenticatedUser().role==='ops'){
+      const token=serverToken;serverReset();serverRequest('logout',{},token).catch(()=>{});
+      closeAssignmentDialog();closeJobFeedback();closeRecruiterEmail();closeOriginalPostEditor();syncIdentityUI();route();
+    }
+    if(SERVER_MODE)$('demo-login-password').value='';
     $('demo-login-select').innerHTML = optionsHtml([['admin', 'Admin'], ...Object.entries(OPS)], authenticatedUser().id);
-    $('demo-login-dialog').showModal();
+    if(!$('demo-login-dialog').open)$('demo-login-dialog').showModal();
   }
 
   function closeDemoLogin() {
+    if(SERVER_MODE&&authenticatedUser().role==='anonymous')return;
     const dialog = $('demo-login-dialog');
     if (dialog.open) dialog.close();
   }
 
   function switchDemoLogin(id) {
+    if(SERVER_MODE){serverLogin(id,$('demo-login-password').value);return;}
     if (!canManageAssignments() || !knownUser(id)) return false;
     if (id !== authenticatedUser().id) {
       closeAssignmentDialog();
@@ -568,7 +600,7 @@
       (app.tag ? 'Focus: ' + app.tag + '. ' : '') + 'Demo job; the full posting is not connected.';
     app.evidence = [];
     if (app.status !== 'unclaimed') {
-      const seedOwner = userDirectory[state.assign[app.clientId][0]];
+      const seedOwner = userDirectory[INITIAL_CLIENT_OWNERS[app.clientId]];
       setClaimRecord(app, seedOwner, Date.now() - (6 + (k % 7) * 5) * 3.6e6);
       if (FINAL.includes(app.status)) app.doneAt = app.claimedAt + (2 + (k % 5)) * 3.6e6;
     }
@@ -625,7 +657,7 @@
     state.applications = seedDemoApplications();
     refreshAllocations();
     for (const app of state.applications) {
-      app.initialOwner = app.id === 73897 ? null : (app.claimedBy || state.assign[app.clientId][0] || null); // one unallocated approved demo row for initial assignment
+      app.initialOwner = INITIAL_CLIENT_OWNERS[app.clientId] || null;
       app.opsProgressSeed = { owner: app.initialOwner, status: app.status, assignedAt: Date.parse(dayToIso(app.day) + 'T00:00:00Z'), outcomeAt: app.doneAt || app.claimedAt || null };
       demoApprovals.set(app.id, { app, decision: Object.freeze({
         status: 'APPROVED', source: 'demo_fixture', jobId: app.id, clientId: app.clientId, decidedAt: null
@@ -793,15 +825,19 @@
       return;
     }
     if (activeJobFeedback && !viewableApp(activeJobFeedback.appId)) closeJobFeedback();
-    if (originalPostEdit && !viewableApp(originalPostEdit.appId)) closeOriginalPostEditor();
-    if (recruiterEmailAppId !== null && !viewableApp(recruiterEmailAppId)) closeRecruiterEmail();
+    else if(activeJobFeedback&&!canExecute(viewableApp(activeJobFeedback.appId))){$('job-feedback-text').closest('.job-feedback-compose').hidden=true;$('job-feedback-save').hidden=true;}
+    if (originalPostEdit && !canExecute(viewableApp(originalPostEdit.appId))) closeOriginalPostEditor();
+    if (recruiterEmailAppId !== null && !canOpsOutreach(viewableApp(recruiterEmailAppId))) closeRecruiterEmail();
     closeCustomCVs();
     render();
   }
 
   function refreshClientApprovals(repaint = true) {
+    if (SERVER_MODE) return refreshServerSnapshot(repaint);
     if (DEMO_APPROVAL_MODE) {
-      if (installDemoApprovalSnapshot() && repaint) {
+      const old=JSON.stringify(allocation), before=JSON.stringify(state.applications.map(a=>[a.id,a.status,a.claimedAt]));
+      refreshAllocations();restoreDemoClaims();restoreClientData();loadActivity();
+      if ((installDemoApprovalSnapshot()||old!==JSON.stringify(allocation)||before!==JSON.stringify(state.applications.map(a=>[a.id,a.status,a.claimedAt])))&&repaint) {
         repaintApprovals();
         restoreEvidence();
       }
@@ -979,7 +1015,12 @@
       if (blocked(seed.status)) add('blocked', app, seed.owner, seed.outcomeAt);
     }
     for (const e of state.audit) {
-      if (e.kind !== 'activity' || e.appId === null || e.appId === undefined) continue;
+      if(e.kind!=='activity')continue;
+      if(e.clientAssignment){
+        for(const id of e.jobIds||[]){const app=byId.get(Number(id));if(app?.clientId===e.clientId)add('assigned',app,e.assignedTo,e.at);}
+        continue;
+      }
+      if(e.appId===null||e.appId===undefined)continue;
       const app = byId.get(Number(e.appId));
       if (!app || app.clientId !== e.clientId) continue;
       // Backward compatibility with activity recorded before typed event metadata.
@@ -997,20 +1038,11 @@
       if (st === 'submitted') add('submitted', app, e.whoId, e.at);
       if (blocked(st)) add('blocked', app, e.whoId, e.at);
     }
-    // Recover the latest allocation if an older browser saved it without an audit event.
-    for (const app of apps) {
-      const allocationEntry = allocation[jobKey(app)];
-      if (allocationEntry && allocationEntry.owner === assignmentOwner(app)) {
-        add('assigned', app, allocationEntry.owner, allocationEntry.at);
-      }
-      // Recover terminal timestamps only if there is no recorded terminal event.
-      // Final jobs cannot be reassigned, so their current owner is a safe fallback.
-      if (app.status === 'submitted' && app.doneAt && !events.some(e => e.id === app.id && e.type === 'submitted')) {
-        add('submitted', app, assignmentOwner(app), app.doneAt);
-      }
-      if (app.status === 'closed' && app.doneAt && !events.some(e => e.id === app.id && e.type === 'blocked' && Math.abs(e.at - app.doneAt) < 1000)) {
-        add('blocked', app, assignmentOwner(app), app.doneAt);
-      }
+    // A transfer must not rewrite historical submission/claim attribution.
+    for(const e of allocationHistory)for(const id of e.jobIds||[]){const app=byId.get(Number(id));if(app?.clientId===e.clientId)add('assigned',app,e.owner,e.at);}
+    for(const app of apps){
+      if(app.status==='submitted'&&app.doneAt&&!events.some(e=>e.id===app.id&&e.type==='submitted'))add('submitted',app,app.completedBy||app.claimedBy,app.doneAt);
+      if(app.status==='closed'&&app.doneAt&&!events.some(e=>e.id===app.id&&e.type==='blocked'&&Math.abs(e.at-app.doneAt)<1000))add('blocked',app,app.completedBy||app.claimedBy,app.doneAt);
     }
     return events;
   }
@@ -1104,7 +1136,7 @@
               <span class="progress-date-range">${period} · UTC${DEMO_APPROVAL_MODE ? ' · demo' : ''}</span>
             </div>
             <div class="progress-trends">${trends.map(trendCard).join('')}</div>
-            <p class="progress-note">Daily assignments, successful submissions and jobs entering an issue or closed state. Past events stay credited to the recipient or acting Ops person. ${DEMO_APPROVAL_MODE ? 'Sample history uses demo dates and locally recorded activity; prior data may be incomplete.' : 'Authenticated operational event data is required for live reporting.'}</p>
+            <p class="progress-note">Daily assignments, successful submissions and jobs entering an issue or closed state. Past events stay credited to the recipient or acting Ops person. ${DEMO_APPROVAL_MODE ? 'Sample history uses demo dates and recorded activity; prior data may be incomplete.' : 'Authenticated operational event data is required for live reporting.'}</p>
           </div>
           <div class="progress-foot">
             <span class="progress-pill">${pending} pending application${pending === 1 ? '' : 's'}</span>
@@ -1208,7 +1240,7 @@
   function renderJobRow(app, index) {
     if (!isClientApproved(app)) return '';
     const locked = app.status === 'unclaimed';
-    const lock = locked ? ' disabled title="Start to unlock"' : '';
+    const lock = locked || !canExecute(app) ? ' disabled title="Only the assigned Ops person can access the posting after claiming"' : '';
     return `
       <tr data-action="open-job" data-id="${app.id}">
         <td class="job-row-number"><span class="job-index-flag">${pad2(index)}${renderFeedbackFlag(app)}</span></td>
@@ -1227,16 +1259,17 @@
         <td>${escapeHtml(assignmentName(app))}</td>
         <td>${claimAge(app)}</td>
         <td class="job-evidence-cell">${renderEvidenceFiles(app)}</td>
-        <td><div class="pf">${!locked ? `<button class="btn" type="button" data-action="open-job-tab" data-id="${app.id}" title="Open job details in a new tab">Open</button>` : canExecute(app) ? `<button class="btn p" type="button" data-action="start-assigned" data-id="${app.id}">${authenticatedUser().role === 'ops_head' ? 'Claim' : 'Start'}</button>` : canHeadClaim(app) ? `<button class="btn p" type="button" data-action="claim-head-job" data-id="${app.id}">Claim</button>` : ''}${canManageAssignments() && !FINAL.includes(app.status) ? `<button class="btn" type="button" data-action="assign-job" data-id="${app.id}">${assignmentOwner(app) ? 'Reassign' : 'Assign'}</button>` : ''}${locked && !canExecute(app) && !canManageAssignments() ? '—' : ''}</div></td>
+        <td><div class="pf">${!locked ? `<button class="btn" type="button" data-action="open-job-tab" data-id="${app.id}" title="Open job details in a new tab">Open</button>` : canClaim(app) ? `<button class="btn p" type="button" data-action="start-assigned" data-id="${app.id}">Claim</button>` : '—'}</div></td>
       </tr>`;
   }
 
   const feedbackBlock = (clientId, appId) => {
+    const editable=canOperateClient(clientId)&&(appId===null||(canExecute(viewableApp(appId))&&viewableApp(appId)?.status!=='unclaimed'));
     const items = state.feedback.map((f, i) => [f, i]).filter(([f]) => f.clientId === clientId && (appId === null || f.appId === appId))
       .map(([f, i]) => kv(`${f.type} \u2022 ${f.t}`, `${escapeHtml(f.text)} ${f.reply
         ? `<small class="b ok">Client replied</small> ${escapeHtml(f.reply)}`
-        : `<small class="b warn">Awaiting client</small> <button class="btn" type="button" data-action="demo-reply" data-i="${i}">Demo: simulate reply</button>`}`)).join('') || '<p class="mt">No questions or issues raised yet.</p>';
-    return `<div class="tb"><select id="fb-type" aria-label="Type"><option>Question</option><option>Issue</option></select><input id="fb-text" placeholder="Raise a question or report an issue..." aria-label="Message"><button class="btn p" type="button" data-action="send-feedback" data-client="${clientId}" data-app="${appId === null ? '' : appId}">Send</button></div>${items}`;
+        : `<small class="b warn">Awaiting client</small>${editable?` <button class="btn" type="button" data-action="demo-reply" data-i="${i}">Demo: simulate reply</button>`:''}`}`)).join('') || '<p class="mt">No questions or issues raised yet.</p>';
+    return `${editable?`<div class="tb"><select id="fb-type" aria-label="Type"><option>Question</option><option>Issue</option></select><input id="fb-text" placeholder="Raise a question or report an issue..." aria-label="Message"><button class="btn p" type="button" data-action="send-feedback" data-client="${clientId}" data-app="${appId === null ? '' : appId}">Send</button></div>`:''}${items}`;
   };
 
 
@@ -1264,6 +1297,7 @@
           ${field('Queue status', queue)}
           ${field('Priority', Number.isFinite(app.priority) ? app.priority : 0, '', Number.isFinite(app.priority) ? '' : 'Default priority (0) for the demo queue; no separate priority is stored.')}
           ${field('Assigned Ops', assignmentName(app))}
+          ${field('Originally claimed by',app.claimRecord?claimantName(app):'—')}
           ${field('Submitted', app.realPostingDemo && app.status === 'submitted' ? 'Demo completed — not sent' : app.status === 'submitted' ? jobSummaryDate(app.doneAt) : '—')}
         </dl>
       </section>`;
@@ -1320,7 +1354,7 @@
       ? card('Recruiter outreach (ops-managed)', contactAvailable
         ? kv('Recruiter', escapeHtml(draft.to)) + kv('Subject', escapeHtml(draft.subject))
           + kv('Attachment', 'Custom CV (attached to email draft)')
-          + `<p class="mt"><span class="pf">${btn('preview-draft', 'Preview email')}</span></p><h3 class="ct2">Outreach history</h3>${hist}`
+          + `${canOpsOutreach(a)?`<p class="mt"><span class="pf">${btn('preview-draft','Preview email')}</span></p>`:''}<h3 class="ct2">Outreach history</h3>${hist}`
         : noRecruiter)
       : plan === 499 ? card('Recruiter outreach', contactAvailable
         ? '<p class="mt">Contacts and drafts are ready for the client, who sends them themselves.</p>'
@@ -1340,13 +1374,13 @@
         ${card('Job description', a.description ? '<p class="mt" style="white-space:pre-wrap">' + escapeHtml(a.description) + '</p>' : '<p class="mt">Job description not supplied by the connected source. See the original post.</p>')}
         ${card('Job and CV',
     kv('Location', `${escapeHtml(a.location)} / ${escapeHtml(a.workMode)}`)
-    + kv('Original post', btn('post', 'View post'))
+    + kv('Original post',canExecute(a)?btn('post','View post'):'<span class="mt">Read-only monitoring</span>')
     + kv('Custom CV', a.demoFixture ? renderCustomCVControls(a, true) : '<span class="queue-field-missing">CV unavailable</span>')
     + kv('Base CV', renderPersonaBaseCVControls(c, a))
     + kv('ATS score', Number.isFinite(a.match) && Number.isFinite(getBaseCvScore(a)) ? `${getBaseCvScore(a)}% → ${a.match}%` : 'Not assessed')
     + kv('Question Bank', `<button class="btn" type="button" data-action="goto-profile" data-id="${c.id}">Open</button>`))}
         ${recruiter}
-        ${card('Evidence history', renderEvidenceFiles(a, true) + '' + '<p class="mt">Attachments are kept locally in this browser when supported; no evidence is sent to a server.</p>')}
+        ${card('Evidence history', renderEvidenceFiles(a, true) + '' + '<p class="mt">Attachments are saved in the selected demo storage (browser or authenticated demo server).</p>')}
         ${card('Client feedback', feedbackBlock(c.id, a.id))}
         ${card('Activity', acts)}
       </div>`;
@@ -1386,18 +1420,18 @@
     const rows = answers.map((r, i) => [r, i]).filter(([[q, a]]) => `${q} ${a}`.toLowerCase().includes(qs))
       .map(([[q, a], i]) => {
         const answered = hasQAAnswer(a);
-        return `<tr><td class="tl">${escapeHtml(q)}</td><td class="tl">${answered ? `<b>${escapeHtml(a)}</b>` : '<span class="qa-pending">Pending client answer</span>'}</td><td><div class="pf"><button class="btn" type="button" data-action="qa-copy" data-i="${i}"${answered ? '' : ' disabled title="No client answer yet"'}>Copy</button></div></td></tr>`;
+        return `<tr><td class="tl">${escapeHtml(q)}</td><td class="tl">${answered ? `<b>${escapeHtml(a)}</b>` : '<span class="qa-pending">Pending client answer</span>'}</td><td><div class="pf"><button class="btn" type="button" data-action="qa-copy" data-i="${i}"${answered&&canOperateClient(c.id)?'':' disabled title="Read-only monitoring or no client answer yet"'}>Copy</button></div></td></tr>`;
       }).join('') || '<tr><td colspan="3" class="tl">No matching questions.</td></tr>';
     return `
       <div class="card sec client-question-bank">
         <div class="sech"><h2>${escapeHtml(c.name)} · Question Bank <span class="tag">${answers.length} questions</span></h2><span class="qa-progress">${answers.filter(r => hasQAAnswer(r[1])).length} answered</span></div>
-        <div class="tb">
+        ${canOperateClient(c.id)?`<div class="tb">
           <input id="qa-q" placeholder="New client-specific question..." aria-label="Question">
           <button class="btn p" type="button" data-action="add-qa">Add</button>
-        </div>
+        </div>`:''}
         <div class="tb"><input id="qa-search" type="search" placeholder="Search questions and answers..." value="${escapeHtml(state.qaSearch)}" aria-label="Search answers"></div>
         <div class="tw"><table><thead><tr><th class="tl">Question</th><th class="tl">Answer</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <p class="qa-session-note">Client answers are read-only in the Ops Dashboard. New questions are marked pending until answered by the client. This offline demo retains new questions during the open dashboard session, including in the linked Question Bank tab; live client responses require a connected database.</p>
+        <p class="qa-session-note">Client answers are read-only in the Ops Dashboard. New questions are marked pending until answered by the client. New questions are retained in the selected demo storage. Actual client responses require a connected client database.</p>
       </div>`;
   }
 
@@ -1425,93 +1459,76 @@
     ]);
     return card('Activity history', `<p class="mt">${escapeHtml(c.name)} · ${events.length} recorded events · Newest first</p>` +
       (rows.length ? tbl(['Date & time', 'Type', 'Performed by / source', 'Details', 'Related job'], rows) : '<p class="mt">No activity yet.</p>') +
-      '<p class="mt">Demo history records events observed in this dashboard. Notifications are recorded when first observed; live client events and a shared audit trail require a backend.</p>');
+      '<p class="mt">Demo history records client notifications, assignments and operations. Actual client events require production integration.</p>');
   }
 
   function renderAccount(c) {
+    const editable=canOperateClient(c.id);
     const [plan, consent] = CLIENT_META[c.id];
     const access = state.audit.filter((e) => e.msg.includes('ATS password') && e.msg.includes(c.name)).slice(0, 4).map((e) => kv(e.t, `${escapeHtml(e.who)}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No access attempts yet.</p>';
     const first = c.name.split(' ')[0].toLowerCase();
     return `<div class="g2">
-      ${card('Career mailbox', kv('Mailbox', `${first}.career@interviewsurge.com`) + kv('Auto-forwarding', '<span class="b ok">Active</span>') + '<p class="mt"><button class="btn" type="button" data-action="webmail">Open webmail</button></p>')}
-      ${card('ATS sign-in', kv('Username', `${first}.career@gmail.com`) + kv('Password', '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022') + '<p class="mt"><button class="btn" type="button" data-action="reveal">Reveal and copy</button></p>' + kv('Credential vault', '<span class="b bad">Not connected</span>') + `<h3 class="ct2">Credential access log</h3>${access}`)}
+      ${card('Career mailbox', kv('Mailbox', `${first}.career@interviewsurge.com`) + kv('Auto-forwarding', '<span class="b ok">Active</span>') + (editable?'<p class="mt"><button class="btn" type="button" data-action="webmail">Open webmail</button></p>':''))}
+      ${card('ATS sign-in', kv('Username', `${first}.career@gmail.com`) + kv('Password', '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022') + (editable?'<p class="mt"><button class="btn" type="button" data-action="reveal">Reveal and copy</button></p>':'') + kv('Credential vault', '<span class="b bad">Not connected</span>') + `<h3 class="ct2">Credential access log</h3>${access}`)}
       ${card('Client details', kv('Plan', `$${plan}`) + kv('Consent to apply', `<span class="b ${consent === 'signed' ? 'ok' : 'bad'}">${consent}</span>`) + kv('Personas', c.roles.join(', ')))}
     </div>`;
   }
 
-  // Assignment controls use the existing card, table, button and dialog styles.
-  let assignmentDraft = null;
+  // Client-level assignment, with the existing card, table and dialog components.
+  let assignmentDraft=null;
   function renderAssignmentTable(apps) {
-    const scoped = apps.filter(a => state.assignmentFilter === 'all' || (state.assignmentFilter === 'unassigned' ? !assignmentOwner(a) : assignmentOwner(a) === state.assignmentFilter));
-    const rows = scoped.map(a => [
-      FINAL.includes(a.status) ? '—' : `<input type="checkbox" data-assignment-id="${a.id}" aria-label="Select ${escapeHtml(a.company + ' ' + a.title)}">`,
-      escapeHtml(findClient(a.clientId).name), escapeHtml(a.role), escapeHtml(a.company), escapeHtml(a.title),
-      escapeHtml(assignmentName(a)), statusBadge(a.status),
-      FINAL.includes(a.status) ? 'Completed' : `<div class="pf">${canHeadClaim(a) ? `<button class="btn p" type="button" data-action="claim-head-job" data-id="${a.id}">Claim</button>` : authenticatedUser().role === 'ops_head' && canExecute(a) && a.status === 'unclaimed' ? `<button class="btn p" type="button" data-action="start-assigned" data-id="${a.id}">Claim</button>` : ''}<button class="btn" type="button" data-action="assign-job" data-id="${a.id}">${assignmentOwner(a) ? 'Reassign' : 'Assign'}</button></div>`]);
-    return card('Job allocation', `<div class="tb"><label class="dl">Ops person<select id="assignment-filter">${optionsHtml([['all','All Ops personnel'],['unassigned','Unassigned'],...Object.entries(OPS)],state.assignmentFilter)}</select></label><span class="spacer"></span><button class="btn" data-action="select-assignment-page">Select all pending</button><button class="btn" data-action="clear-assignment-selection">Clear</button><button class="btn p" data-action="assign-selected">Assign / reassign selected</button></div><p class="mt">${scoped.length} approved jobs · Completed jobs are retained for history and cannot be reassigned.</p><div id="assignment-list">${tbl(['Select','Client','Persona','Company','Job title','Assigned Ops','Progress','Action'],rows)}</div>`);
+    const clients=CLIENTS.filter(c=>state.assignmentFilter==='all'||(state.assignmentFilter==='unassigned'?!clientOwner(c.id):clientOwner(c.id)===state.assignmentFilter));
+    const rows=clients.map(c=>{
+      const jobs=apps.filter(a=>a.clientId===c.id);
+      return [`<input type="checkbox" data-assignment-id="${c.id}" aria-label="Select ${escapeHtml(c.name)}">`,`<b>${escapeHtml(c.name)}</b>`,c.roles.length,`$${CLIENT_META[c.id][0]}`,escapeHtml(clientAssignmentName(c.id)),jobs.length,nIn(jobs,'unclaimed'),nIn(jobs,'in_progress'),nIn(jobs,ATTENTION),nIn(jobs,'submitted'),
+      `<button class="btn" type="button" data-action="assign-client" data-client="${c.id}">${clientOwner(c.id)?'Reassign':'Assign'}</button>`];
+    });
+    return card('Client assignment',`<div class="tb"><label class="dl">Ops person<select id="assignment-filter">${optionsHtml([['all','All Ops personnel'],['unassigned','Unassigned'],...Object.entries(OPS)],state.assignmentFilter)}</select></label><span class="spacer"></span><button class="btn" data-action="select-assignment-page">Select all clients</button><button class="btn" data-action="clear-assignment-selection">Clear</button><button class="btn p" data-action="assign-selected">Assign / reassign selected</button></div><p class="mt">${clients.length} clients · Transfer all personas and jobs, including completed history.</p><div id="assignment-list">${tbl(['Select','Client','Personas','Plan','Assigned Ops','Approved jobs','Not started','In progress','Needs attention','Submitted','Action'],rows)}</div>`);
   }
   function openAssignmentDialog(ids) {
-    if (!canManageAssignments()) return showToast('Admin or Ops Head access is required.', true);
-    refreshAllocations(); restoreDemoClaims();
-    const jobs = [...new Set(ids)].map(findApplication).filter(a => a && isClientApproved(a) && !FINAL.includes(a.status));
-    if (!jobs.length || jobs.length !== new Set(ids).size) return showToast('Select eligible client-approved pending jobs.', true);
-    assignmentDraft = { actor: authenticatedUser().id, jobs: jobs.map(a => ({id:a.id, owner:assignmentOwner(a), clientId:a.clientId, role:a.role})) };
-    $('assignment-dialog-jobs').innerHTML = tbl(['Client / job','Current Ops','New Ops'],jobs.map(a => [escapeHtml(findClient(a.clientId).name + ' · ' + a.company + ' — ' + a.title),escapeHtml(assignmentName(a)),`<select class="pg" data-allocation-target="${a.id}" aria-label="New Ops person for ${escapeHtml(a.company)}">${optionsHtml([['','Use bulk recipient'],...Object.entries(OPS).filter(([id])=>id!==assignmentOwner(a))],'')}</select>`]));
-    $('assignment-bulk-target').innerHTML = optionsHtml([['','Choose recipient'],...Object.entries(OPS)],'');
-    $('assignment-reason').value = '';
-    $('assignment-dialog').showModal();
+    if(!canManageAssignments())return showToast('Admin or Ops Head access is required.',true);
+    refreshAllocations();
+    const clients=[...new Set(ids)].map(findClient).filter(Boolean);
+    if(!clients.length||clients.length!==new Set(ids).size)return showToast('Select valid clients.',true);
+    assignmentDraft={actor:authenticatedUser().id,clients:clients.map(c=>({id:c.id,owner:clientOwner(c.id),version:clientVersion(c.id)}))};
+    $('assignment-dialog-jobs').innerHTML=tbl(['Client','Current Ops','New Ops'],clients.map(c=>[escapeHtml(c.name),escapeHtml(clientAssignmentName(c.id)),`<select class="pg" data-allocation-target="${c.id}" aria-label="New Ops person for ${escapeHtml(c.name)}">${optionsHtml([['','Use bulk recipient'],...Object.entries(OPS).filter(([id])=>id!==clientOwner(c.id))],'')}</select>`]));
+    $('assignment-bulk-target').innerHTML=optionsHtml([['','Choose recipient'],...Object.entries(OPS)],'');
+    $('assignment-reason').value='';$('assignment-dialog').showModal();
   }
-  function closeAssignmentDialog() {
-    assignmentDraft = null;
-    if ($('assignment-dialog').open) $('assignment-dialog').close();
+  function closeAssignmentDialog(){
+    assignmentDraft=null;if($('assignment-dialog').open)$('assignment-dialog').close();
   }
-  async function confirmAssignments() {
-    if (!canManageAssignments() || !assignmentDraft || assignmentDraft.actor !== authenticatedUser().id) return;
-    const draft = assignmentDraft;
-    const reason = $('assignment-reason').value.trim();
-    const bulk = $('assignment-bulk-target').value;
-    const choices = draft.jobs.map(j => ({...j, target:document.querySelector(`[data-allocation-target="${j.id}"]`)?.value || bulk}));
-    if (!reason || choices.some(j => !isOps(j.target) || j.target === j.owner)) return showToast('Choose a different recipient for every selected job and enter a reason.', true);
-    const apply = () => {
-      if (!canManageAssignments() || authenticatedUser().id !== draft.actor || assignmentDraft !== draft) return;
-      refreshAllocations(); restoreDemoClaims();
-      const jobs = choices.map(j => ({ ...j, app:findApplication(j.id) }));
-      if (jobs.some(j => !j.app || !isClientApproved(j.app) || FINAL.includes(j.app.status) || j.app.clientId !== j.clientId || j.app.role !== j.role || assignmentOwner(j.app) !== j.owner)) {
-        closeAssignmentDialog(); render(); return showToast('Workload changed. Review the latest assignments and try again.', true);
+  async function confirmAssignments(){
+    if(!canManageAssignments()||!assignmentDraft||assignmentDraft.actor!==authenticatedUser().id)return;
+    const draft=assignmentDraft,reason=$('assignment-reason').value.trim(),bulk=$('assignment-bulk-target').value;
+    const choices=draft.clients.map(c=>({...c,target:document.querySelector(`[data-allocation-target="${c.id}"]`)?.value||bulk}));
+    if(!reason||reason.length>500||choices.some(c=>!isOps(c.target)||c.target===c.owner))return showToast('Choose a different Ops recipient for every selected client and enter a reason.',true);
+    if(SERVER_MODE){if(await serverMutation('assign',{clients:choices,reason},`${choices.length} client(s) assigned successfully`))closeAssignmentDialog();return;}
+    const apply=()=>{
+      if(!canManageAssignments()||authenticatedUser().id!==draft.actor||assignmentDraft!==draft)return false;
+      refreshAllocations();restoreDemoClaims();
+      if(choices.some(c=>!findClient(c.id)||clientOwner(c.id)!==c.owner||clientVersion(c.id)!==c.version)){
+        closeAssignmentDialog();repaintApprovals();showToast('Client ownership changed. Review the latest assignments and try again.',true);return false;
       }
-      const next = {...allocation};
-      const at = Date.now();
-      for (const j of jobs) next[jobKey(j.app)] = {owner:j.target, company:j.app.company, title:j.app.title, role:j.app.role, previous:j.owner, actor:draft.actor, at, reason};
-      try { localStorage.setItem(ALLOCATION_KEY, JSON.stringify(next)); } catch (_) { return showToast('Browser storage unavailable; no assignment was changed.', true); }
-      allocation = next;
-      for (const j of jobs) recordActivity(j.app, `${j.owner ? 'Reassigned' : 'Assigned'}: ${OPS[j.owner] || 'Unassigned'} → ${OPS[j.target]} · Reason: ${reason}`, j.app.clientId, {at, assignedTo: j.target});
-      closeAssignmentDialog(); repaintApprovals();
-      showToast(`${jobs.length} job${jobs.length===1?'':'s'} assigned successfully`);
+      const at=Date.now(),next={...allocation},history=[...allocationHistory];
+      for(const c of choices){
+        const entry={clientId:c.id,owner:c.target,previous:c.owner,version:c.version+1,actor:draft.actor,at,reason,jobIds:allApprovedApps().filter(a=>a.clientId===c.id).map(a=>a.id)};
+        next[c.id]=entry;history.push(entry);
+      }
+      try{localStorage.setItem(ALLOCATION_KEY,JSON.stringify({owners:next,history}));}catch(_){showToast('Browser storage unavailable; no client was transferred.',true);return false;}
+      allocation=next;allocationHistory=history;loadActivity();closeAssignmentDialog();repaintApprovals();showToast(`${choices.length} client${choices.length===1?'':'s'} assigned successfully`);return true;
     };
-    try { if (navigator.locks?.request) await navigator.locks.request(ALLOCATION_KEY, apply); else apply(); } catch (_) { showToast('Assignment could not be completed.', true); }
+    try{return await withOwnershipLock(apply);}catch(_){showToast('Assignment could not be completed.',true);return false;}
   }
-
-  function renderAccess() {
-    if (!canManageAssignments()) return card('Access restricted', '<p class="mt">Assignment management is available only to Admin and Ops Head.</p>');
-    const apps = allApprovedApps();
-    const rows = CLIENTS.map((c) => {
-      const cover = state.cover[c.id] || [];
-      const btns = Object.entries(OPS).map(([id, n]) =>
-        `<button class="btn${state.assign[c.id].includes(id) ? ' p' : ''}" type="button" data-action="toggle-assign" data-client="${c.id}" data-ops="${id}">${n}</button>`).join('');
-      const covers = `<select class="pg" data-cover="${c.id}" aria-label="Add cover">${optionsHtml([['', 'Add cover...'], ...Object.entries(OPS)], '')}</select>${cover.length ? ` <button class="btn" type="button" data-action="end-cover" data-client="${c.id}">End cover (${cover.map((id) => OPS[id]).join(', ')})</button>` : ''}`;
-      return [`<b>${c.name}</b>`, `$${CLIENT_META[c.id][0]}`, consentBadge(c), `<div class="pf">${btns}</div>`, covers];
-    });
-    const load = Object.entries(OPS).map(([id, name]) => {
-      const own = apps.filter(a => assignmentOwner(a) === id);
-      return [name, new Set(own.map(a => a.clientId)).size, nIn(own, 'unclaimed'), nIn(own, 'in_progress'), nIn(own, ATTENTION), nIn(own, 'submitted')];
-    });
-    const logs = state.audit.slice(0, 8).map((e) => kv(e.t, `${escapeHtml(e.who)}: ${escapeHtml(e.msg)}`)).join('') || '<p class="mt">No activity yet.</p>';
-    return `
-      ${renderPageHeader('Assignment Management', 'Allocate or redistribute client-approved jobs without changing client, persona or application progress.')}
+  function renderAccess(){
+    if(!canManageAssignments())return card('Access restricted','<p class="mt">Assignment management is available only to Admin and Ops Head.</p>');
+    const apps=allApprovedApps();
+    const load=Object.entries(OPS).map(([id,name])=>{const own=apps.filter(a=>assignmentOwner(a)===id);return [name,CLIENTS.filter(c=>clientOwner(c.id)===id).length,nIn(own,'unclaimed'),nIn(own,'in_progress'),nIn(own,ATTENTION),nIn(own,'submitted')];});
+    const logs=state.audit.filter(e=>e.clientAssignment||/^(Assigned|Reassigned):/.test(e.msg)).slice(0,8).map(e=>kv(e.t,`${escapeHtml(e.who)}: ${escapeHtml(e.msg)}`)).join('')||'<p class="mt">No assignment activity yet.</p>';
+    return `${renderPageHeader('Assignment Management','Assign or redistribute clients and their entire approved workload without changing progress or history.')}
       ${renderAssignmentTable(apps)}
-      ${isAuthenticatedAdmin() ? card('Client access management', '<p class="mt">Client workspace access only. Use Job allocation above to transfer individual jobs.</p>' + tbl(['Client', 'Plan', 'Consent', 'Assigned ops', 'Temporary cover'], rows)) : ''}
-      ${card('Ops workload', tbl(['Agent', 'Clients', 'Not started', 'In progress', 'Needs attention', 'Submitted'], load))}
-      ${card('Audit log', logs)}`;
+      ${card('Ops workload',tbl(['Agent','Clients','Not started','In progress','Needs attention','Submitted'],load))}
+      ${card('Audit log',logs)}`;
   }
 
   function renderQuestionTab() {
@@ -1538,7 +1555,7 @@
     clients.forEach((c) => {
       const apps = visibleApps().filter((a) => a.clientId === c.id);
       const un = apps.filter((a) => a.status === 'unclaimed').length;
-      if (un) out.push(['', `${un} new approved job${un > 1 ? 's' : ''} awaiting start for ${c.name}`, undefined, 'assign', c.id]);
+      if (un) out.push(['', `${un} new approved job${un > 1 ? 's' : ''} awaiting claim for ${c.name}`, undefined, 'assign', c.id]);
       if (CLIENT_META[c.id][1] !== 'signed') out.push(['bad', `Authorization to apply has not been recorded for ${c.name}`, undefined, 'assign', c.id]);
       apps.filter((a) => ATTENTION.includes(a.status)).forEach((a) => out.push(['bad', `${STATE_META[a.status][0]}: ${a.company} (${c.name})`, a.id, 'blocked', c.id]));
       if (CLIENT_META[c.id][0] === 1999) apps.filter((a) => a.status === 'in_progress' && hasRecruiterContact(a)).forEach((a) => out.push(['warn', `Recruiter outreach to send for ${a.company} (${c.name})`, a.id, 'outreach', c.id]));
@@ -1636,7 +1653,7 @@
       const l = apps.filter((a) => a.clientId === c.id && a.role === r);
       byClient.push([`${c.name} \u2022 ${r}`, l.length, nIn(l, 'unclaimed'), nIn(l, 'in_progress'), nIn(l, 'submitted'), nIn(l, ATTENTION), nIn(l, 'closed')]);
     }));
-    const agents = Object.entries(OPS).map(([id, name]) => {
+    const agents = Object.entries(OPS).filter(([id])=>canManageAssignments()||id===authenticatedUser().id).map(([id, name]) => {
       const own = apps.filter(a => assignmentOwner(a) === id);
       const mine = own;
       return [name, own.length, nIn(own, 'unclaimed'), nIn(mine, ['in_progress', ...ATTENTION]), nIn(mine, 'submitted'), mine.some(a => a.claimedAt) ? ageText(avg(mine.filter(a => a.claimedAt).map((a) => (a.doneAt || Date.now()) - a.claimedAt))) : '\u2014'];
@@ -1661,8 +1678,8 @@
     return `
       ${renderPageHeader('Help & SOPs', 'Onboarding for new ops agents')}
       <div class="g2">
-        ${card('Dashboard walkthrough', list(['Overview shows your queue and work ages.', 'Client Queues lists only your clients; open one to see its tracker.', 'Start your assigned job to unlock its CV, post and details.', 'Use Notifications for blocked jobs and client replies.']))}
-        ${card('Standard operating procedure', list(['Check the client authorization status before submitting an application.', 'Start your assigned job, apply, then set the final status the same day.', 'Pick a status from the list; use Other only when nothing fits.', 'Use the client Question Bank for answers; never use job-specific answers across jobs.']))}
+        ${card('Dashboard walkthrough', list(['Overview shows your queue and work ages.', 'Client Queues lists only your clients; open one to see its tracker.', 'Claim a job for your assigned client to unlock its CV, post and details.', 'Use Notifications for blocked jobs and client replies.']))}
+        ${card('Standard operating procedure', list(['Check the client authorization status before submitting an application.', 'Claim a job for your assigned client, apply, then set the final status the same day.', 'Pick a status from the list; use Other only when nothing fits.', 'Use the client Question Bank for answers; never use job-specific answers across jobs.']))}
         ${card('Evidence guidelines', list(['Successful applications need no upload: the confirmation email is the proof.', 'Upload a screenshot for any technical issue, inaccessible link, other issue or closure.', 'Closed is final, so include the reason and evidence.']))}
         ${card('Troubleshooting', list(['Link will not open: check your VPN region, retry, then upload a screenshot and mark Inaccessible link.', 'OTP needed: open the client webmail.', 'Missing answer: raise a question to the client from the job page.']))}
       </div>`;
@@ -1737,7 +1754,7 @@
         <div class="cht">
           <button class="mb mb2" type="button" data-action="sidebar" data-mode="menu" aria-label="Toggle navigation">${icon('menu')}</button>
           <div class="cht-title"><h2>${client.name}</h2></div>
-          <div class="asg"><span>Assigned to</span>${assigneesHtml(client)}</div>
+          <div class="asg"><span>Assigned to</span>${assigneesHtml(client)}${canManageAssignments()? `<button class="btn" type="button" data-action="assign-client" data-client="${client.id}">${clientOwner(client.id)?'Reassign client':'Assign client'}</button>`: ''}</div>
         </div>
         <div class="per"><span class="l">Client page:</span>${[['tracker', 'Tracker'], ['account', 'Mailbox & ATS'], ['profile', 'Question Bank'], ['feedback', 'Activity']].map(([k, l]) => `<button class="ptab ${sec === k ? 'on' : ''}" type="button" data-action="section" data-id="${k}"${k === 'profile' ? ' title="Open Question Bank in a new tab"' : ''}>${l}</button>`).join('')}</div>
         ${sec === 'tracker' ? `<div class="per"><span class="l">Active persona:</span>${personaTabs}</div>` : ''}
@@ -1770,7 +1787,7 @@
             <input class="tracker-minimum" id="min-salary-filter" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${escapeHtml(f.minSalaryK ?? '')}">
           </label>
         </div>
-        <p class="mt" style="margin:0 14px 10px" role="status">${DEMO_APPROVAL_MODE ? 'Demo mode · Approved decisions and job allocation are sample data. Assignment changes sync within this browser; live backend is not connected.' : state.approvalSync.status === 'ready' ? 'Showing only jobs explicitly approved by the client. Approval sync refreshes automatically.' : 'Waiting for verified client approvals.'} ${DEMO_APPROVAL_MODE ? '' : '<button class="btn" type="button" data-action="refresh-approvals">Refresh</button>'}</p>
+        <p class="mt" style="margin:0 14px 10px" role="status">${SERVER_MODE?'Authenticated demo server · Client ownership, job progress and proof are synchronized.':DEMO_APPROVAL_MODE ? 'Demo mode · Client-approved sample jobs. Client ownership and job claims sync within this browser; production backend is not connected.' : state.approvalSync.status === 'ready' ? 'Showing only jobs explicitly approved by the client. Approval sync refreshes automatically.' : 'Waiting for verified client approvals.'} ${DEMO_APPROVAL_MODE ? '' : '<button class="btn" type="button" data-action="refresh-approvals">Refresh</button>'}</p>
         <div id="tracker-results">${renderTrackerResults()}</div>
       </div>`}`;
   }
@@ -1861,8 +1878,8 @@
   // A private MessageChannel carries the data only to the tab created by this
   // specific click; no credentials or Gmail access tokens are included.
   const jobTabRequests = new Map();
-  const jobTabStateKeys = ['assign', 'audit', 'qa', 'feedback',
-    'clientJobFeedback', 'opsJobFeedback', 'cover', 'settings', 'outreach', 'preview', 'customStatuses', 'filters', 'bankClient', 'qaSearch'];
+  const jobTabStateKeys = ['audit', 'qa', 'feedback',
+    'clientJobFeedback', 'opsJobFeedback', 'settings', 'outreach', 'preview', 'customStatuses', 'filters', 'bankClient', 'qaSearch'];
 
   // The Question Bank opens independently of the Tracker, using the same
   // private, one-time handoff pattern as the existing job detail tabs.
@@ -1878,6 +1895,7 @@
   function openQuestionBankNewTab(clientId) {
     const client = visibleClients().find(c => c.id === clientId);
     if (!client) { showToast('Choose an assigned client first', true); return false; }
+    if(SERVER_MODE){const url=new URL(location.href);url.hash=`question-bank/${client.id}?view=${encodeURIComponent(state.viewingAs)}`;return !!window.open(url.href,'_blank');}
     try {
       const token = jobTabToken();
       const url = new URL(location.href);
@@ -1890,6 +1908,7 @@
     } catch (_) { showToast('Could not open the Question Bank in a new tab. The Tracker is still open.', true); return false; }
   }
   function validQuestionTab(entry) {
+    refreshAllocations();
     return authenticatedUser().id === entry.userId && canViewAs(entry.viewingAs) &&
       clientVisibleFor(entry.clientId, entry.viewingAs);
   }
@@ -1915,16 +1934,17 @@
     linkedQuestionTabs.add(entry);
     port.onmessage = ({data}) => {
       if (!validQuestionTab(entry)) { syncLinkedQuestionTabs(entry.clientId); return; }
-      if (data?.type !== 'add-question' || typeof data.question !== 'string') return;
+      if (data?.type !== 'add-question' || typeof data.question !== 'string' || !canOperateClient(entry.clientId)) return;
       const q = data.question.trim();
       if (!q || /why|interested|this (role|job|company|position)|motivat/i.test(q)) return;
       const rows = state.qa[entry.clientId];
       if (!rows.some(r => questionKey(r[0]) === questionKey(q))) rows.push([q, PENDING_ANSWER]);
+      persistClientData();
       syncLinkedQuestionTabs(entry.clientId);
       if (state.view === 'question-tab' || state.view === 'bank' || (state.view === 'queues' && state.filters.section === 'profile')) render();
     };
     port.postMessage({ type: 'question-context', token: request.token, clientId: entry.clientId,
-      userId: entry.userId, viewingAs: entry.viewingAs, assign: state.assign, rows: state.qa[entry.clientId] });
+      userId: entry.userId, viewingAs: entry.viewingAs, rows: state.qa[entry.clientId] });
   }
   function requestQuestionTabContext(request) {
     return new Promise(resolve => {
@@ -1959,13 +1979,14 @@
     });
   }
   function applyQuestionTabContext(request, context) {
+    if(SERVER_MODE)return false;
+    refreshAllocations();
     if (!context || context.clientId !== request.clientId || !findClient(request.clientId) ||
-        !knownUser(context.userId) || !canViewAs(context.viewingAs) || !context.assign || !Array.isArray(context.rows) ||
+        !knownUser(context.userId) || !canViewAs(context.viewingAs) || !Array.isArray(context.rows) ||
         context.userId !== authenticatedUser().id || !canViewAs(context.viewingAs) || !clientVisibleFor(request.clientId, context.viewingAs)) return false;
     authenticatedSession = makeDemoSession(context.userId);
     sessionWrite(DEMO_SESSION_KEY, context.userId);
     state.viewingAs = context.viewingAs;
-    state.assign = context.assign;
     state.qa[request.clientId] = context.rows;
     return true;
   }
@@ -1985,7 +2006,7 @@
   }
 
   function jobTabSnapshot(app) {
-    const data = Object.fromEntries(jobTabStateKeys.map(key => [key, state[key]]));
+    const data=Object.fromEntries(jobTabStateKeys.map(key=>[key,state[key]]));
     const localClaim = app.claimedInDemoSession ? {
       claim: app.claimRecord, status: app.status, reason: app.reason || '', doneAt: app.doneAt || null,
       company: app.company, title: app.title,
@@ -1994,11 +2015,13 @@
   }
 
   function openJobNewTab(id) {
+    refreshAllocations();restoreDemoClaims();
     const app = visibleApps().find(a => a.id === Number(id));
     if (!app || app.status === 'unclaimed') {
-      showToast('Start this assigned job to unlock its details', true);
+      showToast('Claim this job to unlock its details', true);
       return false;
     }
+    if(SERVER_MODE){const url=new URL(location.href);url.hash=`job/${app.id}?view=${encodeURIComponent(state.viewingAs)}`;return !!window.open(url.href,'_blank');}
     try {
       const token = jobTabToken();
       const context = jobTabSnapshot(app);
@@ -2058,10 +2081,11 @@
   }
 
   function applyJobTabContext(request, context) {
+    if(SERVER_MODE)return false;
     if (!context || context.jobId !== request.id || !knownUser(context.userId) || !canViewAs(context.viewingAs)) return false;
     if (context.userId !== authenticatedUser().id || !canViewAs(context.viewingAs)) return false;
     const data = context.data;
-    if (!data || !data.assign) return false;
+    if (!data) return false;
     refreshAllocations(); restoreDemoClaims();
     const job = findApplication(request.id);
     if (job?.clientId !== context.clientId) return false;
@@ -2075,6 +2099,7 @@
       if (item?.key?.startsWith('custom:') && typeof item.label === 'string') STATE_META[item.key] = [item.label, ''];
     }
     for (const key of jobTabStateKeys) if (Object.prototype.hasOwnProperty.call(data, key)) state[key] = data[key];
+    restoreClientData();loadActivity();
     hydrateOriginalPostLinks();
     state.opsJobFeedback = normalizeOpsJobFeedback(state.opsJobFeedback);
     persistOpsJobFeedback();
@@ -2091,6 +2116,7 @@
   }
 
   function route() {
+    refreshAllocations();restoreDemoClaims();
     closeOriginalPostEditor();
     closeJobFeedback();
     closeCustomCVs();
@@ -2268,14 +2294,18 @@
       reason = (window.prompt('Describe the issue in one sentence', app.reason || '') || '').trim();
       if (!reason) return false;
     }
-    app.status = opt.st;
-    app.reason = reason;
-    const at = Date.now();
-    if (FINAL.includes(opt.st)) app.doneAt = at;
-    persistDemoClaim(app);
-    recordActivity(app, `Status: ${opt.label}${reason ? ' — ' + reason : ''}`, app.clientId, {at, progressStatus: opt.st});
-    showToast(`${app.company} marked ${opt.label}`);
-    render();
+    if(SERVER_MODE){serverMutation('status',{jobId:app.id,status:opt.st,label:opt.label,reason,expected:app.status},`${app.company} marked ${opt.label}`);return true;}
+    const expected=app.status, actor=authenticatedUser().id;
+    withOwnershipLock(()=>{
+      refreshAllocations();restoreDemoClaims();
+      if(actor!==authenticatedUser().id||!canExecute(app)||app.status!==expected||FINAL.includes(app.status)){repaintApprovals();return showToast('Workload or status changed. Try again.',true);}
+      const prior={status:app.status,reason:app.reason,doneAt:app.doneAt,completedBy:app.completedBy};
+      app.status=opt.st;app.reason=reason;const at=Date.now();
+      if(FINAL.includes(opt.st)){app.doneAt=at;app.completedBy=actor;}
+      if(!persistDemoClaim(app)){Object.assign(app,prior);showToast('Shared storage unavailable; no status was saved.',true);return;}
+      recordActivity(app,`Status: ${opt.label}${reason?' — '+reason:''}`,app.clientId,{at,progressStatus:opt.st});
+      showToast(`${app.company} marked ${opt.label}`);render();
+    }).catch(()=>showToast('Status could not be saved.',true));
     return true;
   }
 
@@ -2288,7 +2318,7 @@
     if (!opt) {
       const built = Object.entries(STATE_META).find(([, m]) => m[0].toLowerCase() === low);
       if (built) {
-        if (built[0] === 'unclaimed') { showToast('Use Start on your assigned job. It cannot be set as a status.', true); return false; }
+        if (built[0] === 'unclaimed') { showToast('Use Claim on your assigned job. It cannot be set as a status.', true); return false; }
         opt = { st: built[0], label: built[1][0], evidence: NEEDS_EVIDENCE.includes(built[0]) };
       }
     }
@@ -2356,11 +2386,13 @@
   }
 
   function restoreOpsJobFeedback() {
+    if(SERVER_MODE)return;
     try { state.opsJobFeedback = normalizeOpsJobFeedback(JSON.parse((DEMO_APPROVAL_MODE ? localStorage.getItem(DEMO_JOB_FEEDBACK_KEY) : null) || sessionRead(DEMO_JOB_FEEDBACK_KEY) || '[]')); }
     catch (_) { state.opsJobFeedback = []; }
   }
 
   function persistOpsJobFeedback() {
+    if(SERVER_MODE)return false;
     if (DEMO_APPROVAL_MODE) {
       try {
         const previous = normalizeOpsJobFeedback(JSON.parse(localStorage.getItem(DEMO_JOB_FEEDBACK_KEY) || '[]'));
@@ -2380,7 +2412,7 @@
   function updateJobFeedbackComposer() {
     const text = $('job-feedback-text').value;
     $('job-feedback-count').textContent = Math.max(0, JOB_FEEDBACK_MAX - text.length).toLocaleString('en-US') + ' characters left';
-    $('job-feedback-save').disabled = !text.trim() || text.length > JOB_FEEDBACK_MAX;
+    $('job-feedback-save').disabled = !canExecute(viewableApp(activeJobFeedback?.appId))||!text.trim()||text.length>JOB_FEEDBACK_MAX;
   }
 
   function saveJobFeedback() {
@@ -2390,6 +2422,7 @@
     const text = $('job-feedback-text').value.trim();
     refreshAllocations();
     if (!app || !canExecute(app) || !$('job-feedback-dialog').open || !text || text.length > JOB_FEEDBACK_MAX) return false;
+    if(SERVER_MODE){serverMutation('note',{jobId:app.id,text},'Feedback saved').then(ok=>{if(ok&&activeJobFeedback){$('job-feedback-text').value='';updateJobFeedbackComposer();renderSavedJobFeedback(viewableApp(app.id)||app);}});return true;}
     state.opsJobFeedback.push({appId: app.id, clientId: app.clientId, company: app.company, title: app.title,
       authorId: actor.id, authorName: actor.name, text, savedAt: Date.now()});
     const stored = persistOpsJobFeedback();
@@ -2415,8 +2448,11 @@
       ? `<div class="job-feedback-received"><h3>Received feedback</h3><span class="b warn">${items.length} message${items.length === 1 ? '' : 's'}</span></div>${items.map((f) => `<article class="job-feedback-message"><div class="job-feedback-message-header"><strong>${escapeHtml(client.name)}</strong><small>${escapeHtml(f.receivedAt || 'Date unavailable')}</small></div><p>${escapeHtml(f.text)}</p>${f.demo ? '<span class="job-feedback-demo-label">Demo feedback</span>' : ''}</article>`).join('')}`
       : `<div class="job-feedback-empty">${icon('flag')}<strong>No client feedback received</strong>There are no feedback messages for this job yet.</div>`;
     renderSavedJobFeedback(app);
-    $('job-feedback-text').value = '';
-    $('job-feedback-save-status').textContent = '';
+    $('job-feedback-text').value='';
+    $('job-feedback-save-status').textContent='';
+    const editable=canExecute(app);
+    $('job-feedback-text').closest('.job-feedback-compose').hidden=!editable;
+    $('job-feedback-save').hidden=!editable;
     updateJobFeedbackComposer();
     if (!$('job-feedback-dialog').open) $('job-feedback-dialog').showModal();
     $('job-feedback-dialog').querySelector('.job-feedback-close').focus();
@@ -2538,7 +2574,7 @@
   // Keep the existing claim-to-unlock rule for Tracker actions.
   function renderCustomCVControls(app, detail = false) {
     const company = escapeHtml(app.company);
-    if (app.status === 'unclaimed') return '<span class="tracker-cv-controls"><button class="ib" type="button" disabled title="Start to unlock" aria-label="Start to unlock custom CV">'+icon('eye')+'</button><button class="ib" type="button" disabled title="Start to unlock" aria-label="Start to download custom CV">'+icon('download')+'</button></span>';
+    if (app.status === 'unclaimed') return '<span class="tracker-cv-controls"><button class="ib" type="button" disabled title="Claim to unlock" aria-label="Claim to unlock custom CV">'+icon('eye')+'</button><button class="ib" type="button" disabled title="Claim to unlock" aria-label="Claim to download custom CV">'+icon('download')+'</button></span>';
     const doc = demoCVDocument(findClient(app.clientId), app);
     return `<span class="tracker-cv-controls"><a class="tracker-doc-link ${detail ? 'btn' : 'ib'}" data-doc-link data-activity-job="${app.id}" data-activity-label="Opened custom CV preview" href="${doc.previewUrl}" target="_blank" rel="noopener" title="View custom CV (demo)" aria-label="View custom CV for ${company}">${icon('eye')}${detail ? 'Open custom CV' : ''}</a><a class="tracker-doc-link ${detail ? 'btn' : 'ib'}" data-doc-link data-activity-job="${app.id}" data-activity-label="Requested custom CV download" href="${doc.pdfUrl}" download="${escapeHtml(doc.filename)}" title="Download custom CV PDF (demo)" aria-label="Download custom CV for ${company}">${icon('download')}${detail ? 'Download PDF' : ''}</a></span>`;
   }
@@ -2589,7 +2625,7 @@
   }
 
   function renderEvidenceFiles(app, detail = false) {
-    if (app.status === 'unclaimed') return '<span class="queue-field-missing" title="Start to attach or view evidence">—</span>';
+    if (app.status === 'unclaimed') return '<span class="queue-field-missing" title="Claim to attach or view evidence">—</span>';
     const items = app.evidence.map((e) => {
       const name = escapeHtml(e.name);
       if (!(e.blob instanceof Blob)) return `<div class="evidence-unavailable" title="Only the filename was present in the original demo. Attach the real file."><strong>${name}</strong>File unavailable</div>`;
@@ -2624,6 +2660,7 @@
   }
 
   async function restoreEvidence() {
+    if(SERVER_MODE)return;
     try {
       const db = await evidenceDB();
       const records = await new Promise((resolve, reject) => {
@@ -2663,14 +2700,14 @@
 
   function chooseEvidence(app) {
     refreshAllocations();
-    if (!app || !canExecute(app) || app.status === 'unclaimed') return showToast('Only the assigned Ops person can add evidence after starting the job.', true);
+    if (!app || !canExecute(app) || app.status === 'unclaimed') return showToast('Only the assigned Ops person can add evidence after claiming the job.', true);
     const input = $('tracker-evidence-input');
     evidenceTarget = app.id;
     input.value = '';
     input.click();
   }
 
-  function receiveEvidence(input) {
+  async function receiveEvidence(input) {
     const app = viewableApp(evidenceTarget);
     const files = Array.from(input.files || []);
     input.value = '';
@@ -2681,6 +2718,14 @@
     for (const file of files) {
       const record = makeEvidenceRecord(app, file);
       if (!record) continue;
+      if(SERVER_MODE){
+        try{
+          const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(record.blob);});
+          if(await serverMutation('proof',{jobId:app.id,name:record.name,mime:record.blob.type,data},'Evidence attached'))added++;
+        }catch(_){showToast('Could not read attachment.',true);}
+        continue;
+      }
+      refreshAllocations();if(!canExecute(app))break;
       attachEvidence(app, record);
       log(app, `Evidence attached: ${record.name}`);
       added += 1;
@@ -2717,6 +2762,7 @@
   }
 
   function originalPostUrlFor(app) {
+    if(SERVER_MODE)return validOriginalPostUrl(app?.originalPostUrl);
     if (!app) return '';
     const record = readOriginalPostLinks()[String(app.id)];
     const saved = record && record.clientId === app.clientId && record.company === app.company && record.title === app.title
@@ -2750,7 +2796,8 @@
   }
 
   function openOriginalPostEditor(app) {
-    if (!app || !viewableApp(app.id) || app.status === 'unclaimed') return false;
+    refreshAllocations();
+    if (!app || !viewableApp(app.id) || !canExecute(app) || app.status === 'unclaimed') return false;
     originalPostEdit = {appId: app.id, clientId: app.clientId, actorId: authenticatedUser().id};
     $('original-post-context').textContent = app.company + ' — ' + app.title;
     $('original-post-url').value = originalPostUrlFor(app);
@@ -2772,7 +2819,8 @@
     const url = updateOriginalPostEditor();
     refreshAllocations();
     if (!app || !canExecute(app) || app.clientId !== editing.clientId || app.status === 'unclaimed' || !url || !$('original-post-dialog').open) return false;
-    const saved = rememberOriginalPostUrl(app, url);
+    if(SERVER_MODE){serverMutation('post-link',{jobId:app.id,url},'Original post link saved').then(ok=>{if(ok)closeOriginalPostEditor();});return true;}
+    const saved=rememberOriginalPostUrl(app,url);
     log(app, 'Saved original job posting link');
     closeOriginalPostEditor();
     // Preserve the existing email body edits, replacing only the job-posting line.
@@ -2787,8 +2835,9 @@
   }
 
   function openOriginalPost(id) {
+    refreshAllocations();
     const app = viewableApp(id);
-    if (!app || app.status === 'unclaimed') return false;
+    if (!app || !canExecute(app) || app.status === 'unclaimed') return false;
     const url = originalPostUrlFor(app);
     if (!url) return openOriginalPostEditor(app);
     // Open the exact URL with no opener relationship to the external site.
@@ -3051,6 +3100,7 @@
   }
 
   async function openAttachedGmail() {
+    refreshAllocations();
     const app = recruiterEmailAppId === null ? null : findApplication(recruiterEmailAppId);
     if (!app || !canOpsOutreach(app)) return showToast('Recruiter outreach is unavailable for this job.', true);
     if (gmailConnection.busy) return;
@@ -3075,7 +3125,8 @@
     gmailConnectionUI();
     $('recruiter-email-status').textContent = 'Creating a Gmail draft with the PDF attached…';
     try {
-      const draftActor = authenticatedUser();
+      if(SERVER_MODE)await serverRequest('authorize-operation',{jobId:app.id});
+      const draftActor=authenticatedUser();
       const created = await createAttachedGmailDraft(draft, doc, token);
       recordActivity(app, 'Created Gmail recruiter draft with CV attached (not sent)', app.clientId, {who: draftActor.name, whoId: draftActor.id});
       if (generation === gmailConnection.generation) gmailCreatedDrafts.set(app.id, { signature, id: created.id });
@@ -3190,6 +3241,7 @@
     'close-job-feedback'() { closeJobFeedback(); },
     'save-job-feedback'() { saveJobFeedback(); },
     'open-client'(el) {
+      if(!clientVisibleFor(el.dataset.id,state.viewingAs))return;
       state.filters = createFilters(el.dataset.id);
       showToast(`Opening queue for ${findClient(el.dataset.id).name}`);
       openQueues();
@@ -3212,7 +3264,7 @@
     // No database is connected yet, so anything that needs a stored document, URL or post fails with a clear error.
     cv(el) {
       const app = viewableApp(el.dataset.id);
-      if (!app || app.status === 'unclaimed') return showToast('Start this assigned job to unlock its custom CV.', true);
+      if (!app || app.status === 'unclaimed') return showToast('Claim this job to unlock its custom CV.', true);
       const doc = demoCVDocument(findClient(app.clientId), app);
       const opened = window.open(doc.previewUrl, '_blank');
       if (opened) opened.opener = null;
@@ -3251,15 +3303,14 @@
     'open-job'(el) {
       const a = viewableApp(el.dataset.id);
       if (!a) return showToast('Client approval is no longer available.', true);
-      if (a.status === 'unclaimed') return showToast('Start this assigned job to unlock its details');
+      if (a.status === 'unclaimed') return showToast('Claim this job to unlock its details');
       location.hash = `job/${a.id}`;
     },
     back: openQueues,
     'refresh-approvals'() { refreshClientApprovals().then(ok => showToast(ok ? 'Client approvals refreshed' : 'Client approval source is not available', !ok)); },
     'start-assigned'(el) { startAssignedJob(el.dataset.id); },
-    'claim-head-job'(el) { claimHeadJob(el.dataset.id); },
-    'assign-job'(el) { openAssignmentDialog([Number(el.dataset.id)]); },
-    'assign-selected'() { openAssignmentDialog([...document.querySelectorAll('#assignment-list input[data-assignment-id]:checked')].map(el => Number(el.dataset.assignmentId))); },
+    'assign-client'(el) { openAssignmentDialog([el.dataset.client]); },
+    'assign-selected'() { openAssignmentDialog([...document.querySelectorAll('#assignment-list input[data-assignment-id]:checked')].map(el => el.dataset.assignmentId)); },
     'select-assignment-page'() { if (!canManageAssignments()) return; document.querySelectorAll('#assignment-list input[data-assignment-id]').forEach(el => {el.checked = true;}); },
     'clear-assignment-selection'() { document.querySelectorAll('#assignment-list input[data-assignment-id]').forEach(el => {el.checked = false;}); },
     'cancel-assignment'() { closeAssignmentDialog(); },
@@ -3269,51 +3320,48 @@
     basecv() { noData('The base CV could not be loaded'); },
     'goto-profile'(el) { openQuestionBankNewTab(el.dataset.id); },
     'add-qa'() {
-      const client = selectedQAClient();
-      if (!client) return showToast('Choose an assigned client first', true);
+      refreshAllocations();restoreClientData();
+      const client=selectedQAClient();
+      if (!client||!canOperateClient(client.id))return showToast('Only the assigned Ops person can add questions.',true);
       const q = $('qa-q').value.trim();
       if (!q) return showToast('Enter a question');
       if (/why|interested|this (role|job|company|position)|motivat/i.test(q)) return showToast('Job-specific questions do not belong in the Question Bank');
       if (state.qa[client.id].some(r => questionKey(r[0]) === questionKey(q))) return showToast('This client already has that question', true);
-      state.qa[client.id].push([q, PENDING_ANSWER]);
+      if(SERVER_MODE){serverMutation('question',{clientId:client.id,question:q},'Question added');return;}
+      state.qa[client.id].push([q,PENDING_ANSWER]);persistClientData();
       if (state.view === 'question-tab' && questionTabPort) questionTabPort.postMessage({ type: 'add-question', question: q });
       syncLinkedQuestionTabs(client.id);
       log(null, `Added client-specific question: ${q}`, client.id);
       state.qaSearch = '';
       render();
     },
-    webmail() { log(null, 'Attempted to open career mailbox (not connected)', state.filters.clientId); noData('The webmail link for this mailbox could not be opened'); },
-    reveal() { log(null, `Attempted to view ATS password for ${findClient(state.filters.clientId).name}`, state.filters.clientId); noData('The ATS password could not be retrieved'); },
+    webmail() { if(!canOperateClient(state.filters.clientId))return; log(null, 'Attempted to open career mailbox (not connected)', state.filters.clientId); noData('The webmail link for this mailbox could not be opened'); },
+    reveal() { if(!canOperateClient(state.filters.clientId))return; log(null, `Attempted to view ATS password for ${findClient(state.filters.clientId).name}`, state.filters.clientId); noData('The ATS password could not be retrieved'); },
     'qa-copy'(el) {
       const client = selectedQAClient();
       const row = client && state.qa[client.id]?.[Number(el.dataset.i)];
-      if (!row || !hasQAAnswer(row[1])) return;
+      if (!row||!hasQAAnswer(row[1])||!canOperateClient(client.id))return;
       const blocked = () => showToast('Clipboard is blocked in this view', true);
       try { navigator.clipboard.writeText(row[1]).then(() => { log(null, `Copied answer to: ${row[0]}`, client.id); showToast('Answer copied'); }, blocked); } catch (_) { blocked(); }
     },
     'send-feedback'(el) {
       refreshAllocations();
-      if (!visibleClients().some(c => c.id === el.dataset.client) || (el.dataset.app !== '' && !canExecute(viewableApp(el.dataset.app)))) return showToast('This job or client is not assigned to you.', true);
+      if (!canOperateClient(el.dataset.client)||(el.dataset.app!==''&&(!canExecute(viewableApp(el.dataset.app))||viewableApp(el.dataset.app)?.status==='unclaimed'))) return showToast('This job or client is not assigned to you.', true);
       const text = $('fb-text').value.trim();
       if (!text) return showToast('Write a message first');
-      state.feedback.unshift({ clientId: el.dataset.client, appId: el.dataset.app === '' ? null : Number(el.dataset.app), type: $('fb-type').value, text, t: stamp(), by: roleName(), reply: null });
-      log(el.dataset.app === '' ? null : findApplication(el.dataset.app), `${$('fb-type').value} raised: ${text}`, el.dataset.client);
+      if(SERVER_MODE){serverMutation('feedback',{clientId:el.dataset.client,jobId:el.dataset.app===''?null:Number(el.dataset.app),type:$('fb-type').value,text},'Feedback recorded');return;}
+      restoreClientData();state.feedback.unshift({ clientId: el.dataset.client, appId: el.dataset.app === '' ? null : Number(el.dataset.app), type: $('fb-type').value, text, t: stamp(), by: roleName(), reply: null });
+      persistClientData();log(el.dataset.app === '' ? null : findApplication(el.dataset.app), `${$('fb-type').value} raised: ${text}`, el.dataset.client);
       showToast('Recorded. It will sync to the client dashboard once a database is connected.');
-      render();
-    },
-    'end-cover'(el) {
-      if (!isAuthenticatedAdmin()) return showToast('Admin access is required.', true);
-      const cid = el.dataset.client;
-      (state.cover[cid] || []).forEach((id) => { state.assign[cid] = state.assign[cid].filter((x) => x !== id); });
-      log(null, `Ended temporary cover for ${findClient(cid).name}`, cid);
-      state.cover[cid] = [];
       render();
     },
     'preview-draft'(el) { openRecruiterEmail(findApplication(el.dataset.id)); },
     'demo-reply'(el) {
-      const f = state.feedback[Number(el.dataset.i)];
+      const f=state.feedback[Number(el.dataset.i)];
+      if(!f||!canOperateClient(f.clientId))return;
+      if(SERVER_MODE){serverMutation('reply',{feedbackId:f.id},'Demo response recorded');return;}
       f.reply = 'Thanks, I have added the answer to my profile.';
-      f.replyAt = stamp();
+      f.replyAt=stamp();persistClientData();
       recordActivity(f.appId === null ? null : findApplication(f.appId), `Client replied (demo): ${f.reply}`, f.clientId, {who: 'Client (simulated)', whoId: 'client', kind: 'notification'});
       render();
     },
@@ -3321,17 +3369,10 @@
       state.settings[el.dataset.key] = !state.settings[el.dataset.key];
       render();
     },
-    'toggle-assign'(el) {
-      if (!isAuthenticatedAdmin()) return showToast('Admin access is required.', true);
-      const list = state.assign[el.dataset.client];
-      const i = list.indexOf(el.dataset.ops);
-      if (i < 0) list.push(el.dataset.ops); else list.splice(i, 1);
-      log(null, `${i < 0 ? 'Assigned' : 'Unassigned'} ${OPS[el.dataset.ops]} ${i < 0 ? 'to' : 'from'} ${findClient(el.dataset.client).name}`, el.dataset.client);
-      render();
-    },
   };
 
   function onClick(event) {
+    refreshAllocations();restoreDemoClaims();
     // Native document links should open/download rather than trigger the row's job action.
     const docLink = event.target.closest('a[data-doc-link]');
     if (docLink) {
@@ -3399,6 +3440,7 @@
   }
 
   function onChange(event) {
+    refreshAllocations();
     const { target } = event;
 
     if (target.id === 'min-base-score-filter' || target.id === 'min-salary-filter') {
@@ -3434,20 +3476,9 @@
       state.bankClient = target.value;
       state.qaSearch = '';
       render();
-    } else if (target.dataset.cover) {
-      if (!isAuthenticatedAdmin()) return showToast('Admin access is required.', true);
-      const cid = target.dataset.cover;
-      const id = target.value;
-      if (!id) return;
-      if (!state.assign[cid].includes(id)) {
-        state.assign[cid].push(id);
-        (state.cover[cid] = state.cover[cid] || []).push(id);
-      }
-      log(null, `Temporary cover: ${OPS[id]} for ${findClient(cid).name}`, cid);
-      render();
     } else if (target.dataset.progressId !== undefined) {
       const app = findApplication(target.dataset.progressId);
-      if (!app) return;
+      if (!app || !canExecute(app)) return;
       app.progress = target.value;
       target.dataset.v = target.value; // drives the colour of the select via CSS
       showToast(`Progress for ${app.company} set to ${target.value}`);
@@ -3475,14 +3506,116 @@
    * 8. Init
    * ==================================================================== */
 
+
+  // Authenticated demo backend adapter. The server is authoritative on every write.
+  // Opening the original file directly still runs the explicitly local demo.
+  const serverPendingNotifications=new Set();
+  let serverRevision=-1, serverToken=SERVER_MODE?(sessionRead(SERVER_TOKEN_KEY)||''):'', serverEpoch=0, snapshotBusy=false;
+  async function serverRequest(action, body, token=serverToken) {
+    const response=await fetch('/api/ops/'+action,{
+      method:body===undefined?'GET':'POST',cache:'no-store',credentials:'omit',
+      headers:{'Accept':'application/json',...(body===undefined?{}:{'Content-Type':'application/json'}),...(token?{'Authorization':'Bearer '+token}:{})},
+      ...(body===undefined?{}:{body:JSON.stringify(body)})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){const e=new Error(data.error||'Ops server request failed.');e.status=response.status;throw e;}
+    return data;
+  }
+  function serverReset() {
+    serverPendingNotifications.clear();serverEpoch++;serverToken='';sessionWrite(SERVER_TOKEN_KEY,'');serverRevision=-1;
+    authenticatedSession={user:{id:'anonymous',name:'Sign in',role:'anonymous'}};
+    state.viewingAs='anonymous';allocation={};allocationHistory=[];
+    state.applications=[];state.qa={};state.feedback=[];state.audit=[];state.clientJobFeedback=[];state.opsJobFeedback=[];
+    demoApprovals.clear();state.approvalSync={status:'disconnected',lastSuccess:0};
+    resetGmailConnection();
+  }
+  function installServerState(data,repaint=true) {
+    if(!data||!knownUser(data.user?.id)||!Number.isSafeInteger(data.revision)||data.revision<serverRevision)return false;
+    if(data.unchanged){state.approvalSync.lastSuccess=Date.now();return false;}
+    const actorChanged=authenticatedUser().id!==data.user.id;
+    const ownershipChanged=JSON.stringify(allocation)!==JSON.stringify(data.owners);
+    authenticatedSession=makeDemoSession(data.user.id);
+    if(actorChanged||!canViewAs(state.viewingAs)){state.viewingAs=data.user.id;resetViewFilters();}
+    allocation=data.owners||{};allocationHistory=data.history||[];
+    const previous=new Map(state.applications.map(a=>[a.id,a]));
+    demoApprovals.clear();
+    for(const app of data.jobs||[]){
+      // The server returns only explicitly approved, authorized records.
+      if(app.status?.startsWith('custom:')&&!STATE_META[app.status])STATE_META[app.status]=[app.statusLabel||'Custom status',''];
+      const old=previous.get(app.id);
+      app.evidence=(app.evidence||[]).map(e=>{
+        const prev=old?.evidence.find(x=>x.key&&x.key===e.key&&x.blob instanceof Blob);
+        if(prev)return prev;
+        if(!e.data)return e;
+        const raw=atob(e.data),bytes=Uint8Array.from(raw,ch=>ch.charCodeAt(0));
+        const record={...e,blob:new Blob([bytes],{type:e.mime})};delete record.data;return record;
+      });
+      if(app.claimRecord)app.claimRecord=Object.freeze(app.claimRecord);
+      demoApprovals.set(app.id,{app,decision:Object.freeze({status:'APPROVED',source:'demo_fixture',jobId:app.id,clientId:app.clientId,decidedAt:null})});
+    }
+    state.applications=[...demoApprovals.values()].map(e=>e.app);
+    // Preserve actual server-scoped client data rather than trusting a tab handoff.
+    state.qa=data.qa||{};state.feedback=data.feedback||[];state.audit=data.audit||[];
+    state.approvalSync={status:'demo',lastSuccess:Date.now()};
+    state.clientJobFeedback=data.clientJobFeedback||[];state.opsJobFeedback=normalizeOpsJobFeedback(data.opsJobFeedback||[]);
+    serverRevision=data.revision;
+    if(actorChanged){
+      closeAssignmentDialog();closeJobFeedback();closeOriginalPostEditor();closeRecruiterEmail();resetGmailConnection();syncIdentityUI();
+    }else if(ownershipChanged&&assignmentDraft)closeAssignmentDialog();
+    if(repaint){if(actorChanged)route();else repaintApprovals();}
+    return true;
+  }
+  async function refreshServerSnapshot(repaint=true) {
+    if(!serverToken||snapshotBusy)return false;
+    snapshotBusy=true;const epoch=serverEpoch;
+    try{
+      const data=await serverRequest('state?since='+serverRevision);
+      if(epoch===serverEpoch)installServerState(data,repaint);
+      return true;
+    }catch(e){
+      if(epoch===serverEpoch&&e.status===401){serverReset();if(repaint){syncIdentityUI();route();openDemoLogin();}}
+      else if(epoch===serverEpoch&&Date.now()-state.approvalSync.lastSuccess>30000){
+        // Fail closed when the server's authorization snapshot is stale.
+        allocation={};state.applications=[];demoApprovals.clear();state.audit=[];state.qa={};state.feedback=[];
+        state.approvalSync={status:'disconnected',lastSuccess:0};serverRevision=-1;if(repaint){syncIdentityUI();repaintApprovals();}
+      }
+      return false;
+    }finally{snapshotBusy=false;}
+  }
+  async function serverLogin(id,password) {
+    if(!knownUser(id)||!password)return showToast('Enter your account password.',true);
+    const oldToken=serverToken;
+    try{
+      const result=await serverRequest('login',{id,password},'');
+      serverPendingNotifications.clear();serverEpoch++;serverToken=result.token;serverRevision=-1;sessionWrite(SERVER_TOKEN_KEY,serverToken);
+      if(oldToken)serverRequest('logout',{},oldToken).catch(()=>{});
+      installServerState(result.state,false);
+      $('demo-login-password').value='';closeDemoLogin();history.replaceState(null,'','#overview');route();
+      showToast('Signed in as '+authenticatedUser().name);
+    }catch(e){showToast(e.message,true);}
+  }
+  async function serverMutation(action,body,success) {
+    const epoch=serverEpoch;
+    try{
+      const result=await serverRequest(action,body);
+      if(epoch!==serverEpoch)return false;
+      installServerState(result.state,true);
+      if(success)showToast(success);
+      return true;
+    }catch(e){
+      if(epoch===serverEpoch){showToast(e.message,true);refreshServerSnapshot();}
+      return false;
+    }
+  }
+
   async function init() {
     document.querySelectorAll('[data-icon]').forEach((el) => {
       el.innerHTML = icon(el.dataset.icon);
     });
 
-    if (DEMO_APPROVAL_MODE) sessionWrite(DEMO_SESSION_KEY, authenticatedUser().id);
+    if (DEMO_APPROVAL_MODE && !SERVER_MODE) sessionWrite(DEMO_SESSION_KEY, authenticatedUser().id);
     await refreshClientApprovals(false);
-    CLIENTS.forEach((c) => { state.qa[c.id] = createClientQuestionBank(c); });
+    if(!SERVER_MODE){CLIENTS.forEach(c=>{state.qa[c.id]=createClientQuestionBank(c);});restoreClientData();}
     const requestedJob = parseJobHash();
     const requestedQuestion = parseQuestionHash();
     let handoffFailed = false;
@@ -3522,6 +3655,7 @@
     }
     syncIdentityUI();
 
+    $('demo-login-dialog').addEventListener('cancel',event=>{if(SERVER_MODE&&authenticatedUser().role==='anonymous')event.preventDefault();});
     $('assignment-dialog').addEventListener('cancel', event => { event.preventDefault(); closeAssignmentDialog(); });
     $('original-post-dialog').addEventListener('cancel', event => { event.preventDefault(); closeOriginalPostEditor(); });
     $('job-feedback-dialog').addEventListener('cancel', closeJobFeedback);
@@ -3558,7 +3692,7 @@
       if (!DEMO_APPROVAL_MODE && clearApprovalSnapshot('unavailable')) repaintApprovals();
     });
     window.addEventListener('online', () => refreshClientApprovals());
-    setInterval(() => refreshClientApprovals(), APPROVAL_POLL_MS);
+    setInterval(()=>refreshClientApprovals(),SERVER_MODE?3000:APPROVAL_POLL_MS);
     // Timer throttling or an indefinitely suspended tab must not expose stale approvals.
     setInterval(() => {
       if (state.approvalSync.status === 'ready' && Date.now() - state.approvalSync.lastSuccess > APPROVAL_MAX_AGE_MS) {
@@ -3568,6 +3702,8 @@
     window.addEventListener('message', handleJobTabRequest);
     window.addEventListener('message', handleQuestionTabRequest);
     window.addEventListener('storage', event => {
+      if(SERVER_MODE)return;
+      if(event.key===CLIENT_DATA_KEY){restoreClientData();render();return;}
       if (DEMO_APPROVAL_MODE && event.key === DEMO_JOB_FEEDBACK_KEY) { restoreOpsJobFeedback(); render(); return; }
       if (DEMO_APPROVAL_MODE && [ALLOCATION_KEY, DEMO_CLAIMS_KEY].includes(event.key)) {
         refreshAllocations(); restoreDemoClaims(); loadActivity(); closeAssignmentDialog();
@@ -3586,6 +3722,7 @@
 
     route();
     restoreEvidence();
+    if(SERVER_MODE&&authenticatedUser().role==='anonymous')openDemoLogin();
     if (questionHandoffFailed) showToast('Question Bank unavailable. Open it again from the client workspace.', true);
     if (handoffFailed) showToast('Job unavailable or approval could not be confirmed. Return to the Tracker.', true);
   }

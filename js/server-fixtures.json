@@ -1,0 +1,2061 @@
+{
+  "clients": [
+    {
+      "id": "sk",
+      "name": "Saranya Krishnan",
+      "roles": [
+        "Sales Operations Manager",
+        "Revenue Operations Director"
+      ],
+      "failed": 2,
+      "applied": 1,
+      "submitting": 0,
+      "pending": 11
+    },
+    {
+      "id": "mc",
+      "name": "Michael Chen",
+      "roles": [
+        "Staff Software Engineer",
+        "Technical Product Manager"
+      ],
+      "failed": 0,
+      "applied": 0,
+      "submitting": 1,
+      "pending": 5
+    },
+    {
+      "id": "er",
+      "name": "Emily Rodriguez",
+      "roles": [
+        "Senior Product Designer",
+        "Frontend Engineer"
+      ],
+      "failed": 0,
+      "applied": 0,
+      "submitting": 1,
+      "pending": 4
+    },
+    {
+      "id": "dk",
+      "name": "David Kojo",
+      "roles": [
+        "Growth Marketing Lead",
+        "Marketing Data Analyst"
+      ],
+      "failed": 0,
+      "applied": 0,
+      "submitting": 0,
+      "pending": 4
+    },
+    {
+      "id": "sa",
+      "name": "Sophia Al-Jamil",
+      "roles": [
+        "AI/ML Research Scientist",
+        "Platform/DevOps Engineer"
+      ],
+      "failed": 0,
+      "applied": 0,
+      "submitting": 0,
+      "pending": 4
+    }
+  ],
+  "owners": {
+    "sk": "sunny",
+    "mc": "sunny",
+    "er": "nivedita",
+    "dk": "nivedita",
+    "sa": "rashmita"
+  },
+  "jobs": [
+    {
+      "id": 0,
+      "clientId": "sk",
+      "company": "Netflix",
+      "role": "Sales Operations Manager",
+      "match": 90,
+      "status": "link_issue",
+      "appliedToday": false,
+      "day": 24,
+      "title": "Sales Operations Manager",
+      "location": "San Francisco, CA (HQ)",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@netflix.example",
+      "minSalary": 151000,
+      "maxSalary": 330000,
+      "baseCvScore": 72,
+      "demoFixture": true,
+      "description": "Netflix is hiring a Sales Operations Manager (San Francisco, CA (HQ), Remote). Demo job; the full posting is not connected.",
+      "evidence": [
+        {
+          "name": "link-error.png",
+          "t": "Seeded",
+          "by": "Sunny (Ops Head)"
+        }
+      ],
+      "claimRecord": {
+        "claimed_by": "sunny",
+        "claimed_by_name": "Sunny (Ops Head)",
+        "claimed_at": 1797504524148
+      },
+      "claimedBy": "sunny",
+      "claimedByName": "Sunny (Ops Head)",
+      "claimedAt": 1797504524148,
+      "claimedInDemoSession": false,
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "link_issue",
+        "assignedAt": 1792800000000,
+        "outcomeAt": 1797504524148
+      }
+    },
+    {
+      "id": 1,
+      "clientId": "sk",
+      "company": "Atlassian",
+      "role": "Revenue Operations Director",
+      "match": 97,
+      "status": "link_issue",
+      "appliedToday": false,
+      "day": 17,
+      "title": "Senior Revenue Operations Director",
+      "location": "Chicago, IL",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Social tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@atlassian.example",
+      "minSalary": 163000,
+      "maxSalary": 338000,
+      "baseCvScore": 79,
+      "demoFixture": true,
+      "description": "Atlassian is hiring a Senior Revenue Operations Director (Chicago, IL, Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [
+        {
+          "name": "link-error.png",
+          "t": "Seeded",
+          "by": "Sunny (Ops Head)"
+        }
+      ],
+      "claimRecord": {
+        "claimed_by": "sunny",
+        "claimed_by_name": "Sunny (Ops Head)",
+        "claimed_at": 1797486524148
+      },
+      "claimedBy": "sunny",
+      "claimedByName": "Sunny (Ops Head)",
+      "claimedAt": 1797486524148,
+      "claimedInDemoSession": false,
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "link_issue",
+        "assignedAt": 1792195200000,
+        "outcomeAt": 1797486524148
+      }
+    },
+    {
+      "id": 2,
+      "clientId": "sk",
+      "company": "Salesforce",
+      "role": "Sales Operations Manager",
+      "match": 75,
+      "status": "submitted",
+      "appliedToday": true,
+      "day": 22,
+      "title": "Sales Operations Manager - GTM",
+      "location": "Bozeman, MT",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@salesforce.example",
+      "minSalary": 175000,
+      "maxSalary": 219000,
+      "baseCvScore": 57,
+      "demoFixture": true,
+      "description": "Salesforce is hiring a Sales Operations Manager - GTM (Bozeman, MT, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "claimRecord": {
+        "claimed_by": "sunny",
+        "claimed_by_name": "Sunny (Ops Head)",
+        "claimed_at": 1797468524148
+      },
+      "claimedBy": "sunny",
+      "claimedByName": "Sunny (Ops Head)",
+      "claimedAt": 1797468524148,
+      "claimedInDemoSession": false,
+      "doneAt": 1797482924148,
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "submitted",
+        "assignedAt": 1792627200000,
+        "outcomeAt": 1797482924148
+      }
+    },
+    {
+      "id": 3,
+      "clientId": "sk",
+      "company": "GitLab",
+      "role": "Revenue Operations Director",
+      "match": 82,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 15,
+      "title": "Lead Revenue Operations Director",
+      "location": "New York, NY",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@gitlab.example",
+      "minSalary": 142000,
+      "maxSalary": 228000,
+      "baseCvScore": 64,
+      "demoFixture": true,
+      "description": "GitLab is hiring a Lead Revenue Operations Director (New York, NY, Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792022400000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 5,
+      "clientId": "sk",
+      "company": "Microsoft",
+      "role": "Revenue Operations Director",
+      "match": 96,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 13,
+      "title": "Revenue Operations Director - Pipeline Ops",
+      "location": "Seattle, WA",
+      "workMode": "Remote",
+      "tag": "Scale-up Team",
+      "source": "Social tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@microsoft.example",
+      "minSalary": 192000,
+      "maxSalary": 285000,
+      "baseCvScore": 78,
+      "demoFixture": true,
+      "description": "Microsoft is hiring a Revenue Operations Director - Pipeline Ops (Seattle, WA, Remote). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1791849600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 6,
+      "clientId": "sk",
+      "company": "EY",
+      "role": "Sales Operations Manager",
+      "match": 74,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 18,
+      "title": "Sales Operations Manager",
+      "location": "Redwood City, CA",
+      "workMode": "Hybrid",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "company_website",
+      "recruiterEmail": null,
+      "minSalary": 151000,
+      "maxSalary": 330000,
+      "baseCvScore": 56,
+      "demoFixture": true,
+      "description": "EY is hiring a Sales Operations Manager (Redwood City, CA, Hybrid). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792281600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 7,
+      "clientId": "sk",
+      "company": "Apple",
+      "role": "Revenue Operations Director",
+      "match": 81,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 23,
+      "title": "Senior Revenue Operations Director",
+      "location": "San Francisco, CA (HQ)",
+      "workMode": "Remote",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@apple.example",
+      "minSalary": 163000,
+      "maxSalary": 338000,
+      "baseCvScore": 63,
+      "demoFixture": true,
+      "description": "Apple is hiring a Senior Revenue Operations Director (San Francisco, CA (HQ), Remote). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792713600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 8,
+      "clientId": "sk",
+      "company": "Shopify",
+      "role": "Sales Operations Manager",
+      "match": 88,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 16,
+      "title": "Sales Operations Manager - GTM",
+      "location": "Chicago, IL",
+      "workMode": "Hybrid",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@shopify.example",
+      "minSalary": 175000,
+      "maxSalary": 219000,
+      "baseCvScore": 70,
+      "demoFixture": true,
+      "description": "Shopify is hiring a Sales Operations Manager - GTM (Chicago, IL, Hybrid). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792108800000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 10,
+      "clientId": "sk",
+      "company": "ServiceNow",
+      "role": "Sales Operations Manager",
+      "match": 73,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 14,
+      "title": "Principal Sales Operations Manager",
+      "location": "New York, NY",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@servicenow.example",
+      "minSalary": null,
+      "maxSalary": null,
+      "baseCvScore": 55,
+      "demoFixture": true,
+      "description": "ServiceNow is hiring a Principal Sales Operations Manager (New York, NY, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1791936000000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 11,
+      "clientId": "sk",
+      "company": "Amazon",
+      "role": "Revenue Operations Director",
+      "match": 80,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 19,
+      "title": "Revenue Operations Director - Pipeline Ops",
+      "location": "Austin, TX",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@amazon.example",
+      "minSalary": 192000,
+      "maxSalary": 285000,
+      "baseCvScore": 62,
+      "demoFixture": true,
+      "description": "Amazon is hiring a Revenue Operations Director - Pipeline Ops (Austin, TX, Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792368000000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 12,
+      "clientId": "sk",
+      "company": "Deloitte",
+      "role": "Sales Operations Manager",
+      "match": 87,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 24,
+      "title": "Sales Operations Manager",
+      "location": "Seattle, WA",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@deloitte.example",
+      "minSalary": 151000,
+      "maxSalary": 330000,
+      "baseCvScore": 69,
+      "demoFixture": true,
+      "description": "Deloitte is hiring a Sales Operations Manager (Seattle, WA, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792800000000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 13,
+      "clientId": "sk",
+      "company": "KPMG",
+      "role": "Revenue Operations Director",
+      "match": 94,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 17,
+      "title": "Senior Revenue Operations Director",
+      "location": "Redwood City, CA",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Social tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": null,
+      "minSalary": 163000,
+      "maxSalary": 338000,
+      "baseCvScore": 76,
+      "demoFixture": true,
+      "description": "KPMG is hiring a Senior Revenue Operations Director (Redwood City, CA, Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792195200000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 14,
+      "clientId": "mc",
+      "company": "Deloitte",
+      "role": "Staff Software Engineer",
+      "match": 93,
+      "status": "in_progress",
+      "appliedToday": false,
+      "day": 22,
+      "title": "Staff Software Engineer - GTM",
+      "location": "San Francisco, CA (HQ)",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@deloitte.example",
+      "minSalary": 175000,
+      "maxSalary": 219000,
+      "baseCvScore": 75,
+      "demoFixture": true,
+      "description": "Deloitte is hiring a Staff Software Engineer - GTM (San Francisco, CA (HQ), Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "claimRecord": {
+        "claimed_by": "sunny",
+        "claimed_by_name": "Sunny (Ops Head)",
+        "claimed_at": 1797504524149
+      },
+      "claimedBy": "sunny",
+      "claimedByName": "Sunny (Ops Head)",
+      "claimedAt": 1797504524149,
+      "claimedInDemoSession": false,
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "in_progress",
+        "assignedAt": 1792627200000,
+        "outcomeAt": 1797504524149
+      }
+    },
+    {
+      "id": 15,
+      "clientId": "mc",
+      "company": "KPMG",
+      "role": "Technical Product Manager",
+      "match": 71,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 15,
+      "title": "Lead Technical Product Manager",
+      "location": "Chicago, IL",
+      "workMode": "Remote",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@kpmg.example",
+      "minSalary": 142000,
+      "maxSalary": 228000,
+      "baseCvScore": 53,
+      "demoFixture": true,
+      "description": "KPMG is hiring a Lead Technical Product Manager (Chicago, IL, Remote). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792022400000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 16,
+      "clientId": "mc",
+      "company": "NVIDIA",
+      "role": "Staff Software Engineer",
+      "match": 78,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 20,
+      "title": "Principal Staff Software Engineer",
+      "location": "Bozeman, MT",
+      "workMode": "Hybrid",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@nvidia.example",
+      "minSalary": null,
+      "maxSalary": null,
+      "baseCvScore": 60,
+      "demoFixture": true,
+      "description": "NVIDIA is hiring a Principal Staff Software Engineer (Bozeman, MT, Hybrid). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792454400000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 17,
+      "clientId": "mc",
+      "company": "Stripe",
+      "role": "Technical Product Manager",
+      "match": 85,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 13,
+      "title": "Technical Product Manager - Pipeline Ops",
+      "location": "New York, NY",
+      "workMode": "Remote",
+      "tag": "Scale-up Team",
+      "source": "Social tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@stripe.example",
+      "minSalary": 192000,
+      "maxSalary": 285000,
+      "baseCvScore": 67,
+      "demoFixture": true,
+      "description": "Stripe is hiring a Technical Product Manager - Pipeline Ops (New York, NY, Remote). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1791849600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 18,
+      "clientId": "mc",
+      "company": "Datadog",
+      "role": "Staff Software Engineer",
+      "match": 92,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 18,
+      "title": "Staff Software Engineer",
+      "location": "Austin, TX",
+      "workMode": "Hybrid",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@datadog.example",
+      "minSalary": 151000,
+      "maxSalary": 330000,
+      "baseCvScore": 74,
+      "demoFixture": true,
+      "description": "Datadog is hiring a Staff Software Engineer (Austin, TX, Hybrid). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1792281600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 20,
+      "clientId": "er",
+      "company": "Salesforce",
+      "role": "Senior Product Designer",
+      "match": 92,
+      "status": "in_progress",
+      "appliedToday": false,
+      "day": 16,
+      "title": "Senior Product Designer - GTM",
+      "location": "Redwood City, CA",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": null,
+      "minSalary": 175000,
+      "maxSalary": 219000,
+      "baseCvScore": 74,
+      "demoFixture": true,
+      "description": "Salesforce is hiring a Senior Product Designer - GTM (Redwood City, CA, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "claimRecord": {
+        "claimed_by": "nivedita",
+        "claimed_by_name": "Nivedita",
+        "claimed_at": 1797396524149
+      },
+      "claimedBy": "nivedita",
+      "claimedByName": "Nivedita",
+      "claimedAt": 1797396524149,
+      "claimedInDemoSession": false,
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "in_progress",
+        "assignedAt": 1792108800000,
+        "outcomeAt": 1797396524149
+      }
+    },
+    {
+      "id": 21,
+      "clientId": "er",
+      "company": "GitLab",
+      "role": "Frontend Engineer",
+      "match": 70,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 21,
+      "title": "Lead Frontend Engineer",
+      "location": "San Francisco, CA (HQ)",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Social tracker",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@gitlab.example",
+      "minSalary": 142000,
+      "maxSalary": 228000,
+      "baseCvScore": 52,
+      "demoFixture": true,
+      "description": "GitLab is hiring a Lead Frontend Engineer (San Francisco, CA (HQ), Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1792540800000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 22,
+      "clientId": "er",
+      "company": "Google",
+      "role": "Senior Product Designer",
+      "match": 77,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 14,
+      "title": "Principal Senior Product Designer",
+      "location": "Chicago, IL",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@google.example",
+      "minSalary": null,
+      "maxSalary": null,
+      "baseCvScore": 59,
+      "demoFixture": true,
+      "description": "Google is hiring a Principal Senior Product Designer (Chicago, IL, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1791936000000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 23,
+      "clientId": "er",
+      "company": "Microsoft",
+      "role": "Frontend Engineer",
+      "match": 84,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 19,
+      "title": "Frontend Engineer - Pipeline Ops",
+      "location": "Bozeman, MT",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@microsoft.example",
+      "minSalary": 192000,
+      "maxSalary": 285000,
+      "baseCvScore": 66,
+      "demoFixture": true,
+      "description": "Microsoft is hiring a Frontend Engineer - Pipeline Ops (Bozeman, MT, Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1792368000000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 25,
+      "clientId": "dk",
+      "company": "Netflix",
+      "role": "Marketing Data Analyst",
+      "match": 91,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 17,
+      "title": "Senior Marketing Data Analyst",
+      "location": "Austin, TX",
+      "workMode": "Remote",
+      "tag": "Scale-up Team",
+      "source": "Social tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@netflix.example",
+      "minSalary": 163000,
+      "maxSalary": 338000,
+      "baseCvScore": 73,
+      "demoFixture": true,
+      "description": "Netflix is hiring a Senior Marketing Data Analyst (Austin, TX, Remote). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1792195200000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 26,
+      "clientId": "dk",
+      "company": "Atlassian",
+      "role": "Growth Marketing Lead",
+      "match": 98,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 22,
+      "title": "Growth Marketing Lead - GTM",
+      "location": "Seattle, WA",
+      "workMode": "Hybrid",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@atlassian.example",
+      "minSalary": 175000,
+      "maxSalary": 219000,
+      "baseCvScore": 80,
+      "demoFixture": true,
+      "description": "Atlassian is hiring a Growth Marketing Lead - GTM (Seattle, WA, Hybrid). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1792627200000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 27,
+      "clientId": "dk",
+      "company": "Salesforce",
+      "role": "Marketing Data Analyst",
+      "match": 76,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 15,
+      "title": "Lead Marketing Data Analyst",
+      "location": "Redwood City, CA",
+      "workMode": "Remote",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "company_website",
+      "recruiterEmail": null,
+      "minSalary": 142000,
+      "maxSalary": 228000,
+      "baseCvScore": 58,
+      "demoFixture": true,
+      "description": "Salesforce is hiring a Lead Marketing Data Analyst (Redwood City, CA, Remote). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1792022400000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 28,
+      "clientId": "dk",
+      "company": "GitLab",
+      "role": "Growth Marketing Lead",
+      "match": 83,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 20,
+      "title": "Principal Growth Marketing Lead",
+      "location": "San Francisco, CA (HQ)",
+      "workMode": "Hybrid",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@gitlab.example",
+      "minSalary": null,
+      "maxSalary": null,
+      "baseCvScore": 65,
+      "demoFixture": true,
+      "description": "GitLab is hiring a Principal Growth Marketing Lead (San Francisco, CA (HQ), Hybrid). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "nivedita",
+      "opsProgressSeed": {
+        "owner": "nivedita",
+        "status": "unclaimed",
+        "assignedAt": 1792454400000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 30,
+      "clientId": "sa",
+      "company": "ServiceNow",
+      "role": "AI/ML Research Scientist",
+      "match": 87,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 18,
+      "title": "AI/ML Research Scientist",
+      "location": "Bozeman, MT",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Browser extension",
+      "applicationType": "company_website",
+      "recruiterEmail": "jlee@servicenow.example",
+      "minSalary": 151000,
+      "maxSalary": 330000,
+      "baseCvScore": 69,
+      "demoFixture": true,
+      "description": "ServiceNow is hiring a AI/ML Research Scientist (Bozeman, MT, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "rashmita",
+      "opsProgressSeed": {
+        "owner": "rashmita",
+        "status": "unclaimed",
+        "assignedAt": 1792281600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 31,
+      "clientId": "sa",
+      "company": "Amazon",
+      "role": "Platform/DevOps Engineer",
+      "match": 94,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 23,
+      "title": "Senior Platform/DevOps Engineer",
+      "location": "New York, NY",
+      "workMode": "Hybrid",
+      "tag": "Scale-up Team",
+      "source": "Daily tracker",
+      "applicationType": "easy_apply",
+      "recruiterEmail": "jlee@amazon.example",
+      "minSalary": 163000,
+      "maxSalary": 338000,
+      "baseCvScore": 76,
+      "demoFixture": true,
+      "description": "Amazon is hiring a Senior Platform/DevOps Engineer (New York, NY, Hybrid). Focus: Scale-up Team. Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "rashmita",
+      "opsProgressSeed": {
+        "owner": "rashmita",
+        "status": "unclaimed",
+        "assignedAt": 1792713600000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 32,
+      "clientId": "sa",
+      "company": "Deloitte",
+      "role": "AI/ML Research Scientist",
+      "match": 72,
+      "status": "unclaimed",
+      "appliedToday": false,
+      "day": 16,
+      "title": "AI/ML Research Scientist - GTM",
+      "location": "Austin, TX",
+      "workMode": "Remote",
+      "tag": "",
+      "source": "Daily tracker",
+      "applicationType": "not_specified",
+      "recruiterEmail": "jlee@deloitte.example",
+      "minSalary": 175000,
+      "maxSalary": 219000,
+      "baseCvScore": 54,
+      "demoFixture": true,
+      "description": "Deloitte is hiring a AI/ML Research Scientist - GTM (Austin, TX, Remote). Demo job; the full posting is not connected.",
+      "evidence": [],
+      "initialOwner": "rashmita",
+      "opsProgressSeed": {
+        "owner": "rashmita",
+        "status": "unclaimed",
+        "assignedAt": 1792108800000,
+        "outcomeAt": null
+      }
+    },
+    {
+      "id": 73897,
+      "clientId": "sk",
+      "role": "Sales Operations Manager",
+      "company": "RECEX",
+      "title": "AGM/DGM Sales – Operations",
+      "day": 66,
+      "location": "Kolkata, India",
+      "workMode": "Not specified",
+      "tag": "Live posting · Demo workflow",
+      "source": "CVViZ",
+      "applicationType": "company_website",
+      "recruiterEmail": null,
+      "minSalary": null,
+      "maxSalary": null,
+      "match": null,
+      "status": "unclaimed",
+      "evidence": [],
+      "appliedToday": false,
+      "demoFixture": true,
+      "baseCvScore": null,
+      "realPostingDemo": true,
+      "originalPostUrl": "https://jobs.cvviz.com/recex/job_73897_AGM_DGM_Sales_?Operations_at_RECEX?utm_source=Linkedin",
+      "experience": "10–15 years",
+      "employmentType": "Full-time",
+      "qualification": "MBA; 10–15 years in residential real-estate sales",
+      "postingVerifiedOn": "Dec 5, 2026",
+      "description": "RECEX is recruiting for a senior sales operations position in Kolkata, focused on residential real estate.\n\nLocation: Kolkata, India\nEmployment: Full-time\nExperience: 10–15 years\n\nWhat the role involves\n• Develop sales plans and lead teams toward targets.\n• Review sales performance, market trends and reporting.\n• Manage client relationships, negotiations and sales processes.\n• Support training, promotional planning and compliance.\n\nRequirements\nMBA and 10–15 years of residential real-estate sales experience. Leadership, CRM, sales analytics, planning and communication skills are important.\n\nSalary, work arrangement and recruiter contact were not listed. Posting inspected Dec 5, 2026. This posting is included for demo workflow testing only.",
+      "initialOwner": "sunny",
+      "opsProgressSeed": {
+        "owner": "sunny",
+        "status": "unclaimed",
+        "assignedAt": 1796428800000,
+        "outcomeAt": null
+      }
+    }
+  ],
+  "qa": {
+    "sk": [
+      [
+        "Willing to relocate?",
+        "Yes"
+      ],
+      [
+        "Willing to work on-site the required days/week?",
+        "Pending client answer"
+      ],
+      [
+        "Address — line 2",
+        "Pending client answer"
+      ],
+      [
+        "County",
+        "Pending client answer"
+      ],
+      [
+        "City",
+        "Pending client answer"
+      ],
+      [
+        "Date of birth (DD/MM/YYYY)",
+        "Pending client answer"
+      ],
+      [
+        "Full legal name — First",
+        "Saranya"
+      ],
+      [
+        "Last name / Surname",
+        "Krishnan"
+      ],
+      [
+        "Nationality / Citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Phone type",
+        "Pending client answer"
+      ],
+      [
+        "Zip / Postal code",
+        "Pending client answer"
+      ],
+      [
+        "LinkedIn URL",
+        "Pending client answer"
+      ],
+      [
+        "Countries you require sponsorship for (comma separated, or N/A)",
+        "Pending client answer"
+      ],
+      [
+        "Pending or approved immigration process?",
+        "Pending client answer"
+      ],
+      [
+        "Unrestricted right to work (no expiring visa)?",
+        "Pending client answer"
+      ],
+      [
+        "Valid work permit in the job country?",
+        "Pending client answer"
+      ],
+      [
+        "Open to contract roles?",
+        "Pending client answer"
+      ],
+      [
+        "Have a Bachelor's degree?",
+        "Pending client answer"
+      ],
+      [
+        "Highest level of education completed",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent company",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent job title",
+        "Pending client answer"
+      ],
+      [
+        "Current employment status",
+        "Pending client answer"
+      ],
+      [
+        "Total years of relevant experience",
+        "Pending client answer"
+      ],
+      [
+        "Consent to a background check?",
+        "Pending client answer"
+      ],
+      [
+        "Consent to SMS / text updates?",
+        "Pending client answer"
+      ],
+      [
+        "Current or former government employee (Federal/State/Local)?",
+        "Pending client answer"
+      ],
+      [
+        "Do you consent to AI-assisted technology to help evaluate your application?",
+        "Pending client answer"
+      ],
+      [
+        "Ever debarred / suspended / ineligible for a federal contract?",
+        "Pending client answer"
+      ],
+      [
+        "Government employment in the last 5 years?",
+        "Pending client answer"
+      ],
+      [
+        "Understand I-9 / right-to-work proof required on hire?",
+        "Pending client answer"
+      ],
+      [
+        "Country of residence",
+        "Pending client answer"
+      ],
+      [
+        "Email address",
+        "saranya.career@gmail.com"
+      ],
+      [
+        "Phone number (with country code)",
+        "+1 (415) 555-0142"
+      ],
+      [
+        "State / Province",
+        "Pending client answer"
+      ],
+      [
+        "Acceptable relocation locations",
+        "Pending client answer"
+      ],
+      [
+        "Are you at this time subject to any internal investigations (such as an ongoing Employee Relations (ER) review) with your present employment?",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US full-time without restriction?",
+        "Pending client answer"
+      ],
+      [
+        "Citizen/national/permanent resident of Iran, Cuba, North Korea or Syria? (export control)",
+        "Pending client answer"
+      ],
+      [
+        "Currently on a visa? (H-1B, E-3, OPT, CPT, etc.)",
+        "Pending client answer"
+      ],
+      [
+        "Do you NOW require visa sponsorship?",
+        "Pending client answer"
+      ],
+      [
+        "If yes — visa type and expiry date",
+        "Pending client answer"
+      ],
+      [
+        "Legally authorized to work in the country of the job?",
+        "Pending client answer"
+      ],
+      [
+        "Most recent citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US?",
+        "Yes"
+      ],
+      [
+        "Require visa sponsorship?",
+        "No"
+      ],
+      [
+        "Earliest start date",
+        "2 weeks after offer"
+      ],
+      [
+        "Current location",
+        "San Francisco, CA"
+      ],
+      [
+        "Previous employer address",
+        "1 Market St, San Francisco, CA"
+      ],
+      [
+        "Are you 18 years or older?",
+        "Pending client answer"
+      ],
+      [
+        "How did you hear about us?",
+        "Pending client answer"
+      ],
+      [
+        "Do you hold an active security clearance?",
+        "Pending client answer"
+      ]
+    ],
+    "mc": [
+      [
+        "Willing to relocate?",
+        "Yes"
+      ],
+      [
+        "Willing to work on-site the required days/week?",
+        "Pending client answer"
+      ],
+      [
+        "Address — line 2",
+        "Pending client answer"
+      ],
+      [
+        "County",
+        "Pending client answer"
+      ],
+      [
+        "City",
+        "Pending client answer"
+      ],
+      [
+        "Date of birth (DD/MM/YYYY)",
+        "Pending client answer"
+      ],
+      [
+        "Full legal name — First",
+        "Michael"
+      ],
+      [
+        "Last name / Surname",
+        "Chen"
+      ],
+      [
+        "Nationality / Citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Phone type",
+        "Pending client answer"
+      ],
+      [
+        "Zip / Postal code",
+        "Pending client answer"
+      ],
+      [
+        "LinkedIn URL",
+        "Pending client answer"
+      ],
+      [
+        "Countries you require sponsorship for (comma separated, or N/A)",
+        "Pending client answer"
+      ],
+      [
+        "Pending or approved immigration process?",
+        "Pending client answer"
+      ],
+      [
+        "Unrestricted right to work (no expiring visa)?",
+        "Pending client answer"
+      ],
+      [
+        "Valid work permit in the job country?",
+        "Pending client answer"
+      ],
+      [
+        "Open to contract roles?",
+        "Pending client answer"
+      ],
+      [
+        "Have a Bachelor's degree?",
+        "Pending client answer"
+      ],
+      [
+        "Highest level of education completed",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent company",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent job title",
+        "Pending client answer"
+      ],
+      [
+        "Current employment status",
+        "Pending client answer"
+      ],
+      [
+        "Total years of relevant experience",
+        "Pending client answer"
+      ],
+      [
+        "Consent to a background check?",
+        "Pending client answer"
+      ],
+      [
+        "Consent to SMS / text updates?",
+        "Pending client answer"
+      ],
+      [
+        "Current or former government employee (Federal/State/Local)?",
+        "Pending client answer"
+      ],
+      [
+        "Do you consent to AI-assisted technology to help evaluate your application?",
+        "Pending client answer"
+      ],
+      [
+        "Ever debarred / suspended / ineligible for a federal contract?",
+        "Pending client answer"
+      ],
+      [
+        "Government employment in the last 5 years?",
+        "Pending client answer"
+      ],
+      [
+        "Understand I-9 / right-to-work proof required on hire?",
+        "Pending client answer"
+      ],
+      [
+        "Country of residence",
+        "Pending client answer"
+      ],
+      [
+        "Email address",
+        "michael.career@gmail.com"
+      ],
+      [
+        "Phone number (with country code)",
+        "+1 (415) 555-0142"
+      ],
+      [
+        "State / Province",
+        "Pending client answer"
+      ],
+      [
+        "Acceptable relocation locations",
+        "Pending client answer"
+      ],
+      [
+        "Are you at this time subject to any internal investigations (such as an ongoing Employee Relations (ER) review) with your present employment?",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US full-time without restriction?",
+        "Pending client answer"
+      ],
+      [
+        "Citizen/national/permanent resident of Iran, Cuba, North Korea or Syria? (export control)",
+        "Pending client answer"
+      ],
+      [
+        "Currently on a visa? (H-1B, E-3, OPT, CPT, etc.)",
+        "Pending client answer"
+      ],
+      [
+        "Do you NOW require visa sponsorship?",
+        "Pending client answer"
+      ],
+      [
+        "If yes — visa type and expiry date",
+        "Pending client answer"
+      ],
+      [
+        "Legally authorized to work in the country of the job?",
+        "Pending client answer"
+      ],
+      [
+        "Most recent citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US?",
+        "Yes"
+      ],
+      [
+        "Require visa sponsorship?",
+        "No"
+      ],
+      [
+        "Earliest start date",
+        "2 weeks after offer"
+      ],
+      [
+        "Current location",
+        "San Francisco, CA"
+      ],
+      [
+        "Previous employer address",
+        "1 Market St, San Francisco, CA"
+      ],
+      [
+        "Are you 18 years or older?",
+        "Pending client answer"
+      ],
+      [
+        "How did you hear about us?",
+        "Pending client answer"
+      ],
+      [
+        "Do you hold an active security clearance?",
+        "Pending client answer"
+      ]
+    ],
+    "er": [
+      [
+        "Willing to relocate?",
+        "Yes"
+      ],
+      [
+        "Willing to work on-site the required days/week?",
+        "Pending client answer"
+      ],
+      [
+        "Address — line 2",
+        "Pending client answer"
+      ],
+      [
+        "County",
+        "Pending client answer"
+      ],
+      [
+        "City",
+        "Pending client answer"
+      ],
+      [
+        "Date of birth (DD/MM/YYYY)",
+        "Pending client answer"
+      ],
+      [
+        "Full legal name — First",
+        "Emily"
+      ],
+      [
+        "Last name / Surname",
+        "Rodriguez"
+      ],
+      [
+        "Nationality / Citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Phone type",
+        "Pending client answer"
+      ],
+      [
+        "Zip / Postal code",
+        "Pending client answer"
+      ],
+      [
+        "LinkedIn URL",
+        "Pending client answer"
+      ],
+      [
+        "Countries you require sponsorship for (comma separated, or N/A)",
+        "Pending client answer"
+      ],
+      [
+        "Pending or approved immigration process?",
+        "Pending client answer"
+      ],
+      [
+        "Unrestricted right to work (no expiring visa)?",
+        "Pending client answer"
+      ],
+      [
+        "Valid work permit in the job country?",
+        "Pending client answer"
+      ],
+      [
+        "Open to contract roles?",
+        "Pending client answer"
+      ],
+      [
+        "Have a Bachelor's degree?",
+        "Pending client answer"
+      ],
+      [
+        "Highest level of education completed",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent company",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent job title",
+        "Pending client answer"
+      ],
+      [
+        "Current employment status",
+        "Pending client answer"
+      ],
+      [
+        "Total years of relevant experience",
+        "Pending client answer"
+      ],
+      [
+        "Consent to a background check?",
+        "Pending client answer"
+      ],
+      [
+        "Consent to SMS / text updates?",
+        "Pending client answer"
+      ],
+      [
+        "Current or former government employee (Federal/State/Local)?",
+        "Pending client answer"
+      ],
+      [
+        "Do you consent to AI-assisted technology to help evaluate your application?",
+        "Pending client answer"
+      ],
+      [
+        "Ever debarred / suspended / ineligible for a federal contract?",
+        "Pending client answer"
+      ],
+      [
+        "Government employment in the last 5 years?",
+        "Pending client answer"
+      ],
+      [
+        "Understand I-9 / right-to-work proof required on hire?",
+        "Pending client answer"
+      ],
+      [
+        "Country of residence",
+        "Pending client answer"
+      ],
+      [
+        "Email address",
+        "emily.career@gmail.com"
+      ],
+      [
+        "Phone number (with country code)",
+        "+1 (415) 555-0142"
+      ],
+      [
+        "State / Province",
+        "Pending client answer"
+      ],
+      [
+        "Acceptable relocation locations",
+        "Pending client answer"
+      ],
+      [
+        "Are you at this time subject to any internal investigations (such as an ongoing Employee Relations (ER) review) with your present employment?",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US full-time without restriction?",
+        "Pending client answer"
+      ],
+      [
+        "Citizen/national/permanent resident of Iran, Cuba, North Korea or Syria? (export control)",
+        "Pending client answer"
+      ],
+      [
+        "Currently on a visa? (H-1B, E-3, OPT, CPT, etc.)",
+        "Pending client answer"
+      ],
+      [
+        "Do you NOW require visa sponsorship?",
+        "Pending client answer"
+      ],
+      [
+        "If yes — visa type and expiry date",
+        "Pending client answer"
+      ],
+      [
+        "Legally authorized to work in the country of the job?",
+        "Pending client answer"
+      ],
+      [
+        "Most recent citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US?",
+        "Yes"
+      ],
+      [
+        "Require visa sponsorship?",
+        "No"
+      ],
+      [
+        "Earliest start date",
+        "2 weeks after offer"
+      ],
+      [
+        "Current location",
+        "San Francisco, CA"
+      ],
+      [
+        "Previous employer address",
+        "1 Market St, San Francisco, CA"
+      ],
+      [
+        "Are you 18 years or older?",
+        "Pending client answer"
+      ],
+      [
+        "How did you hear about us?",
+        "Pending client answer"
+      ],
+      [
+        "Do you hold an active security clearance?",
+        "Pending client answer"
+      ]
+    ],
+    "dk": [
+      [
+        "Willing to relocate?",
+        "Yes"
+      ],
+      [
+        "Willing to work on-site the required days/week?",
+        "Pending client answer"
+      ],
+      [
+        "Address — line 2",
+        "Pending client answer"
+      ],
+      [
+        "County",
+        "Pending client answer"
+      ],
+      [
+        "City",
+        "Pending client answer"
+      ],
+      [
+        "Date of birth (DD/MM/YYYY)",
+        "Pending client answer"
+      ],
+      [
+        "Full legal name — First",
+        "David"
+      ],
+      [
+        "Last name / Surname",
+        "Kojo"
+      ],
+      [
+        "Nationality / Citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Phone type",
+        "Pending client answer"
+      ],
+      [
+        "Zip / Postal code",
+        "Pending client answer"
+      ],
+      [
+        "LinkedIn URL",
+        "Pending client answer"
+      ],
+      [
+        "Countries you require sponsorship for (comma separated, or N/A)",
+        "Pending client answer"
+      ],
+      [
+        "Pending or approved immigration process?",
+        "Pending client answer"
+      ],
+      [
+        "Unrestricted right to work (no expiring visa)?",
+        "Pending client answer"
+      ],
+      [
+        "Valid work permit in the job country?",
+        "Pending client answer"
+      ],
+      [
+        "Open to contract roles?",
+        "Pending client answer"
+      ],
+      [
+        "Have a Bachelor's degree?",
+        "Pending client answer"
+      ],
+      [
+        "Highest level of education completed",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent company",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent job title",
+        "Pending client answer"
+      ],
+      [
+        "Current employment status",
+        "Pending client answer"
+      ],
+      [
+        "Total years of relevant experience",
+        "Pending client answer"
+      ],
+      [
+        "Consent to a background check?",
+        "Pending client answer"
+      ],
+      [
+        "Consent to SMS / text updates?",
+        "Pending client answer"
+      ],
+      [
+        "Current or former government employee (Federal/State/Local)?",
+        "Pending client answer"
+      ],
+      [
+        "Do you consent to AI-assisted technology to help evaluate your application?",
+        "Pending client answer"
+      ],
+      [
+        "Ever debarred / suspended / ineligible for a federal contract?",
+        "Pending client answer"
+      ],
+      [
+        "Government employment in the last 5 years?",
+        "Pending client answer"
+      ],
+      [
+        "Understand I-9 / right-to-work proof required on hire?",
+        "Pending client answer"
+      ],
+      [
+        "Country of residence",
+        "Pending client answer"
+      ],
+      [
+        "Email address",
+        "david.career@gmail.com"
+      ],
+      [
+        "Phone number (with country code)",
+        "+1 (415) 555-0142"
+      ],
+      [
+        "State / Province",
+        "Pending client answer"
+      ],
+      [
+        "Acceptable relocation locations",
+        "Pending client answer"
+      ],
+      [
+        "Are you at this time subject to any internal investigations (such as an ongoing Employee Relations (ER) review) with your present employment?",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US full-time without restriction?",
+        "Pending client answer"
+      ],
+      [
+        "Citizen/national/permanent resident of Iran, Cuba, North Korea or Syria? (export control)",
+        "Pending client answer"
+      ],
+      [
+        "Currently on a visa? (H-1B, E-3, OPT, CPT, etc.)",
+        "Pending client answer"
+      ],
+      [
+        "Do you NOW require visa sponsorship?",
+        "Pending client answer"
+      ],
+      [
+        "If yes — visa type and expiry date",
+        "Pending client answer"
+      ],
+      [
+        "Legally authorized to work in the country of the job?",
+        "Pending client answer"
+      ],
+      [
+        "Most recent citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US?",
+        "Yes"
+      ],
+      [
+        "Require visa sponsorship?",
+        "No"
+      ],
+      [
+        "Earliest start date",
+        "2 weeks after offer"
+      ],
+      [
+        "Current location",
+        "San Francisco, CA"
+      ],
+      [
+        "Previous employer address",
+        "1 Market St, San Francisco, CA"
+      ],
+      [
+        "Are you 18 years or older?",
+        "Pending client answer"
+      ],
+      [
+        "How did you hear about us?",
+        "Pending client answer"
+      ],
+      [
+        "Do you hold an active security clearance?",
+        "Pending client answer"
+      ]
+    ],
+    "sa": [
+      [
+        "Willing to relocate?",
+        "Yes"
+      ],
+      [
+        "Willing to work on-site the required days/week?",
+        "Pending client answer"
+      ],
+      [
+        "Address — line 2",
+        "Pending client answer"
+      ],
+      [
+        "County",
+        "Pending client answer"
+      ],
+      [
+        "City",
+        "Pending client answer"
+      ],
+      [
+        "Date of birth (DD/MM/YYYY)",
+        "Pending client answer"
+      ],
+      [
+        "Full legal name — First",
+        "Sophia"
+      ],
+      [
+        "Last name / Surname",
+        "Al-Jamil"
+      ],
+      [
+        "Nationality / Citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Phone type",
+        "Pending client answer"
+      ],
+      [
+        "Zip / Postal code",
+        "Pending client answer"
+      ],
+      [
+        "LinkedIn URL",
+        "Pending client answer"
+      ],
+      [
+        "Countries you require sponsorship for (comma separated, or N/A)",
+        "Pending client answer"
+      ],
+      [
+        "Pending or approved immigration process?",
+        "Pending client answer"
+      ],
+      [
+        "Unrestricted right to work (no expiring visa)?",
+        "Pending client answer"
+      ],
+      [
+        "Valid work permit in the job country?",
+        "Pending client answer"
+      ],
+      [
+        "Open to contract roles?",
+        "Pending client answer"
+      ],
+      [
+        "Have a Bachelor's degree?",
+        "Pending client answer"
+      ],
+      [
+        "Highest level of education completed",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent company",
+        "Pending client answer"
+      ],
+      [
+        "Current / most recent job title",
+        "Pending client answer"
+      ],
+      [
+        "Current employment status",
+        "Pending client answer"
+      ],
+      [
+        "Total years of relevant experience",
+        "Pending client answer"
+      ],
+      [
+        "Consent to a background check?",
+        "Pending client answer"
+      ],
+      [
+        "Consent to SMS / text updates?",
+        "Pending client answer"
+      ],
+      [
+        "Current or former government employee (Federal/State/Local)?",
+        "Pending client answer"
+      ],
+      [
+        "Do you consent to AI-assisted technology to help evaluate your application?",
+        "Pending client answer"
+      ],
+      [
+        "Ever debarred / suspended / ineligible for a federal contract?",
+        "Pending client answer"
+      ],
+      [
+        "Government employment in the last 5 years?",
+        "Pending client answer"
+      ],
+      [
+        "Understand I-9 / right-to-work proof required on hire?",
+        "Pending client answer"
+      ],
+      [
+        "Country of residence",
+        "Pending client answer"
+      ],
+      [
+        "Email address",
+        "sophia.career@gmail.com"
+      ],
+      [
+        "Phone number (with country code)",
+        "+1 (415) 555-0142"
+      ],
+      [
+        "State / Province",
+        "Pending client answer"
+      ],
+      [
+        "Acceptable relocation locations",
+        "Pending client answer"
+      ],
+      [
+        "Are you at this time subject to any internal investigations (such as an ongoing Employee Relations (ER) review) with your present employment?",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US full-time without restriction?",
+        "Pending client answer"
+      ],
+      [
+        "Citizen/national/permanent resident of Iran, Cuba, North Korea or Syria? (export control)",
+        "Pending client answer"
+      ],
+      [
+        "Currently on a visa? (H-1B, E-3, OPT, CPT, etc.)",
+        "Pending client answer"
+      ],
+      [
+        "Do you NOW require visa sponsorship?",
+        "Pending client answer"
+      ],
+      [
+        "If yes — visa type and expiry date",
+        "Pending client answer"
+      ],
+      [
+        "Legally authorized to work in the country of the job?",
+        "Pending client answer"
+      ],
+      [
+        "Most recent citizenship",
+        "Pending client answer"
+      ],
+      [
+        "Authorized to work in the US?",
+        "Yes"
+      ],
+      [
+        "Require visa sponsorship?",
+        "No"
+      ],
+      [
+        "Earliest start date",
+        "2 weeks after offer"
+      ],
+      [
+        "Current location",
+        "San Francisco, CA"
+      ],
+      [
+        "Previous employer address",
+        "1 Market St, San Francisco, CA"
+      ],
+      [
+        "Are you 18 years or older?",
+        "Pending client answer"
+      ],
+      [
+        "How did you hear about us?",
+        "Pending client answer"
+      ],
+      [
+        "Do you hold an active security clearance?",
+        "Pending client answer"
+      ]
+    ]
+  },
+  "users": {
+    "sunny": {
+      "id": "sunny",
+      "name": "Sunny (Ops Head)",
+      "role": "ops_head"
+    },
+    "nivedita": {
+      "id": "nivedita",
+      "name": "Nivedita",
+      "role": "ops"
+    },
+    "rashmita": {
+      "id": "rashmita",
+      "name": "Rashmita",
+      "role": "ops"
+    },
+    "admin": {
+      "id": "admin",
+      "name": "Admin",
+      "role": "admin"
+    }
+  }
+}
