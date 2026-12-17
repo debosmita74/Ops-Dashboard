@@ -1398,7 +1398,7 @@ td { height: 48px; padding-block: 6px; font-size: 12px; line-height: 18px; borde
 #assignment-dialog { width:min(880px,calc(100% - 28px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid var(--line); border-radius:13px; background:var(--card); color:var(--text); color-scheme:light; box-shadow:0 10px 30px rgba(0,0,0,.12); }
 #assignment-dialog::backdrop { background:rgba(0,0,0,.38); }
 #assignment-dialog select, #assignment-dialog textarea { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px; }
-#assignment-bulk-target, #assignment-reason { width:100%; }
+#assignment-reason { width:100%; }
 #assignment-dialog-jobs td:first-child { white-space:normal; min-width:180px; }
 
 /* Role-gated controls use the existing dashboard component styles. */

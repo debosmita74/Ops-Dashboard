@@ -20,7 +20,7 @@ OPS_PASSWORDS='{"admin":"replace-admin-password","sunny":"replace-sunny-password
 Open **http://127.0.0.1:8080/** (do not open the file directly when testing backend permissions). Sign in using the configured credentials. The backend listens on localhost by default, protects API operations by authenticated role and canonical client ownership, and stores sample state in .ops-demo-store.json. The read and write API checks approval, actor and ownership on every operational request. Client bulk transfers are atomic; stale versions and duplicate claims are rejected. Different signed-in sessions connected to the same running server see the changed workload on the next refresh/poll (about 3 seconds). Browser-local data is separate from authenticated demo data.
 
 ## Example
-1. Log in as Sunny (Ops Head). Open Assignment Management, filter Nivedita, select Emily and David, then choose a separate recipient per client or a bulk recipient.
+1. Log in as Sunny (Ops Head). Open Assignment Management, filter Nivedita, select Emily and David, then choose a recipient for each selected client.
 2. Confirm with the reason for reassignment. If Emily moves to Sunny and David to Rashmita, all their existing approved jobs and personas move with the client.
 3. Sunny and Rashmita can claim unstarted jobs on their own clients. An already-claimed job retains its original claimant and progress; only the new owner can continue its active work. Nivedita loses the transferred client from the active queue.
 4. Admin can monitor and transfer clients but cannot claim, update job status or add proof.
