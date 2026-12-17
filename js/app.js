@@ -1491,8 +1491,7 @@
     const clients=[...new Set(ids)].map(findClient).filter(Boolean);
     if(!clients.length||clients.length!==new Set(ids).size)return showToast('Select valid clients.',true);
     assignmentDraft={actor:authenticatedUser().id,clients:clients.map(c=>({id:c.id,owner:clientOwner(c.id),version:clientVersion(c.id)}))};
-    $('assignment-dialog-jobs').innerHTML=tbl(['Client','Current Ops','New Ops'],clients.map(c=>[escapeHtml(c.name),escapeHtml(clientAssignmentName(c.id)),`<select class="pg" data-allocation-target="${c.id}" aria-label="New Ops person for ${escapeHtml(c.name)}">${optionsHtml([['','Use bulk recipient'],...Object.entries(OPS).filter(([id])=>id!==clientOwner(c.id))],'')}</select>`]));
-    $('assignment-bulk-target').innerHTML=optionsHtml([['','Choose recipient'],...Object.entries(OPS)],'');
+    $('assignment-dialog-jobs').innerHTML=tbl(['Client','Current Ops','New Ops'],clients.map(c=>[escapeHtml(c.name),escapeHtml(clientAssignmentName(c.id)),`<select class="pg" data-allocation-target="${c.id}" aria-label="New Ops person for ${escapeHtml(c.name)}">${optionsHtml([['','Choose recipient'],...Object.entries(OPS).filter(([id])=>id!==clientOwner(c.id))],'')}</select>`]));
     $('assignment-reason').value='';$('assignment-dialog').showModal();
   }
   function closeAssignmentDialog(){
@@ -1500,8 +1499,8 @@
   }
   async function confirmAssignments(){
     if(!canManageAssignments()||!assignmentDraft||assignmentDraft.actor!==authenticatedUser().id)return;
-    const draft=assignmentDraft,reason=$('assignment-reason').value.trim(),bulk=$('assignment-bulk-target').value;
-    const choices=draft.clients.map(c=>({...c,target:document.querySelector(`[data-allocation-target="${c.id}"]`)?.value||bulk}));
+    const draft=assignmentDraft,reason=$('assignment-reason').value.trim();
+    const choices=draft.clients.map(c=>({...c,target:document.querySelector(`[data-allocation-target="${c.id}"]`)?.value||''}));
     if(!reason||reason.length>500||choices.some(c=>!isOps(c.target)||c.target===c.owner))return showToast('Choose a different Ops recipient for every selected client and enter a reason.',true);
     if(SERVER_MODE){if(await serverMutation('assign',{clients:choices,reason},`${choices.length} client(s) assigned successfully`))closeAssignmentDialog();return;}
     const apply=()=>{
